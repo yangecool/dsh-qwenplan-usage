@@ -1,0 +1,33 @@
+dsh-qwenplan-usage
+==================
+
+This plugin reimplements a small part of the QianWen CLI protocol so that it
+needs no external dependency:
+
+  - device-code authorization       POST {auth}/cli/device/code, /cli/device/token
+  - CLI access-token exchange       POST {api}/data/v2/api.json (GenerateCLIAccessToken)
+  - Token Plan quota queries        POST {cs-data}/cli/api.json (BroadScopeAspnGateway)
+
+That protocol, including its request shapes, endpoint paths, and the
+`qianwen-cli/<version>` User-Agent, is taken from the official QianWen CLI:
+
+  @qianwenai/qianwen-cli, version 1.12.0
+  https://github.com/QianWen-AI/qianwen-cli (tag v1.12.0)
+  Copyright the QianWen CLI authors
+  Licensed under the Apache License, Version 2.0
+  https://www.apache.org/licenses/LICENSE-2.0
+
+The implementation here is an independent, minimal JavaScript port: it does not
+vendor the CLI package or its build output. The plugin itself is MIT licensed;
+the ported protocol logic remains subject to the Apache-2.0 terms above.
+
+This project is not affiliated with or endorsed by QianWen AI.
+
+Asset attributions
+------------------
+
+assets/qwen-logo.svg — the Qwen logo, by Mr. Ibrahem, dedicated to the public
+domain (CC0 1.0) and published via Wikimedia Commons:
+https://commons.wikimedia.org/wiki/File:Qwen_logo.svg
+
+The same mark is embedded in lib/client.js for the sidebar icon.

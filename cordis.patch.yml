@@ -1,0 +1,9 @@
+# dsh-qwenplan-usage — bundle patch.
+#
+# One row mounts the Host half (lib/index.js): the same-origin quota routes, the
+# `/qwenplan-usage` chat command, and the device-code authorization that stores
+# its token in the DSH credential store. The browser half is the widget declared
+# by `dsh.client` in package.json.
+- insert:
+    - id: qwenplan-usage
+      name: 'dsh-qwenplan-usage'

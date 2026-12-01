@@ -1,0 +1,70 @@
+{
+  "name": "dsh-qwenplan-usage",
+  "version": "0.1.0",
+  "description": "DSH plugin: Qwen AI Platform Token Plan remaining quota in the sidebar, authorized through the official CLI device flow — no cookie, no browser, no CLI install.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "assets",
+    "cordis.patch.yml",
+    "NOTICE",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "qwen",
+    "qianwenai",
+    "token-plan",
+    "usage",
+    "quota"
+  ],
+  "engines": {
+    "node": ">=18",
+    "dsh": ">=0.2.0-0 <0.3.0-0"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    },
+    "catalog": {
+      "category": "ui",
+      "summary": {
+        "en": "Sidebar widget showing your Qwen AI Platform Token Plan remaining Credits, usage and reset time. One-click device-code authorization works from a phone, with no cookie, browser, or CLI install on the host.",
+        "zh": "侧边栏组件，显示千问 AI 平台 Token Plan 剩余 Credits、用量与重置时间；手机扫码式一键授权，宿主不需要 Cookie、浏览器或安装 CLI。"
+      },
+      "capabilities": [
+        "sidebar quota widget",
+        "device-code authorization",
+        "no cookie, no browser",
+        "/qwenplan-usage chat command"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yangecool/dsh-qwenplan-usage.git"
+  },
+  "homepage": "https://github.com/yangecool/dsh-qwenplan-usage#readme",
+  "bugs": {
+    "url": "https://github.com/yangecool/dsh-qwenplan-usage/issues"
+  }
+}

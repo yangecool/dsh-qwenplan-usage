@@ -1,0 +1,118 @@
+// @ts-check
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+	asObject,
+	assembleUsage,
+	isoOf,
+	parseAddons,
+	parseQuota,
+	parseSubscription,
+	parseUsage,
+	percentOf,
+	ratioOf
+} from "../lib/parse.js";
+
+test("ratioOf accepts ratios and percentages, clamps the range", () => {
+	assert.equal(ratioOf(0.42), 0.42);
+	assert.equal(ratioOf(42), 0.42);
+	assert.equal(ratioOf(-1), undefined);
+	assert.equal(ratioOf(2), 0.02);
+	assert.equal(ratioOf(undefined), undefined);
+});
+
+test("percentOf keeps one decimal below 10%", () => {
+	assert.equal(percentOf(0.42), 42);
+	assert.equal(percentOf(0.0123), 1.2);
+	assert.equal(percentOf(undefined), undefined);
+});
+
+test("isoOf accepts epoch millis, epoch seconds, and ISO strings", () => {
+	const millis = Date.parse("2026-05-01T00:00:00.000Z");
+	assert.equal(isoOf(millis), "2026-05-01T00:00:00.000Z");
+	assert.equal(isoOf(millis / 1000), "2026-05-01T00:00:00.000Z");
+	assert.equal(isoOf("2026-05-01T00:00:00.000Z"), "2026-05-01T00:00:00.000Z");
+	assert.equal(isoOf(0), undefined);
+	assert.equal(isoOf("not a date"), undefined);
+});
+
+test("parseSubscription reads the personal subscription envelope", () => {
+	const parsed = parseSubscription({
+		code: "SUCCESS",
+		success: true,
+		data: {
+			status: "VALID",
+			specCode: "standard",
+			remainingDays: 12,
+			startTime: Date.parse("2026-05-01T00:00:00.000Z"),
+			endTime: Date.parse("2026-06-01T00:00:00.000Z"),
+			autoRenewFlag: false,
+			instanceCode: "inst-1"
+		}
+	});
+	assert.equal(parsed.specCode, "standard");
+	assert.equal(parsed.remainingDays, 12);
+	assert.equal(parsed.autoRenew, false);
+	assert.equal(parsed.startAt, "2026-05-01T00:00:00.000Z");
+	assert.equal(parseSubscription({ code: "SUCCESS", success: true }), undefined);
+	assert.equal(parseSubscription(undefined), undefined);
+});
+
+test("parseUsage picks the monthly window first, then weekly", () => {
+	const monthly = parseUsage({ data: { per1MonthPercentage: 0.42, per1MonthResetTime: Date.parse("2026-06-01T00:00:00.000Z") } });
+	assert.deepEqual(monthly, { cycle: "monthly", ratio: 0.42, resetAt: "2026-06-01T00:00:00.000Z" });
+	const weekly = parseUsage({ data: { per1WeekPercentage: 90 } });
+	assert.equal(weekly.cycle, "weekly");
+	assert.equal(weekly.ratio, 0.9);
+	assert.equal(parseUsage({ data: {} }), undefined);
+});
+
+test("parseQuota resolves the subscription's specCode, then any tier", () => {
+	const business = { data: { pro: { monthly: 100 }, standard: { monthly: 25_000, weekly: 6_000 } } };
+	assert.deepEqual(parseQuota(business, "standard"), { monthly: 25_000, weekly: 6_000 });
+	assert.deepEqual(parseQuota(business, "unknown"), { monthly: 100, weekly: undefined });
+	assert.equal(parseQuota({ data: {} }, "standard"), undefined);
+});
+
+test("parseAddons keeps valid packs and drops malformed rows", () => {
+	const addons = parseAddons({
+		Data: [
+			{ Status: { Code: "valid" }, InitCapacityBaseValue: "1000", CurrCapacityBaseValue: "400", EndTime: Date.parse("2026-07-01T00:00:00.000Z"), CommodityName: "boost" },
+			{ Status: { Code: "invalid" }, InitCapacityBaseValue: "50", CurrCapacityBaseValue: "50" },
+			{ Status: "valid", CurrCapacityBaseValue: "10" }
+		]
+	});
+	assert.equal(addons.length, 2);
+	assert.equal(addons[0].remaining, 400);
+	assert.equal(addons[0].expireAt, "2026-07-01T00:00:00.000Z");
+	assert.equal(addons[1].total, undefined);
+	assert.deepEqual(parseAddons(undefined), []);
+});
+
+test("assembleUsage combines percent, totals, and boosters", () => {
+	const snapshot = assembleUsage({
+		subscription: { specCode: "standard", remainingDays: 12, autoRenew: true, endAt: "2026-06-01T00:00:00.000Z" },
+		usage: { cycle: "monthly", ratio: 0.42, resetAt: "2026-06-01T00:00:00.000Z" },
+		quota: { monthly: 25_000, weekly: 6_000 },
+		addons: [{ remaining: 400, total: 1000 }]
+	});
+	assert.equal(snapshot.plan, "Token Plan · standard");
+	assert.equal(snapshot.percent, 42);
+	assert.equal(snapshot.used, 10_500);
+	assert.equal(snapshot.remaining, 14_500);
+	assert.equal(snapshot.total, 25_000);
+	assert.equal(snapshot.addonRemaining, 400);
+});
+
+test("assembleUsage degrades missing pieces instead of throwing", () => {
+	const snapshot = assembleUsage({ subscription: { specCode: "standard" } });
+	assert.equal(snapshot.percent, undefined);
+	assert.equal(snapshot.total, undefined);
+	assert.equal(snapshot.addons.length, 0);
+});
+
+test("asObject parses JSON strings and rejects arrays", () => {
+	assert.deepEqual(asObject('{"a":1}'), { a: 1 });
+	assert.equal(asObject([1, 2]), undefined);
+	assert.equal(asObject(null), undefined);
+});
