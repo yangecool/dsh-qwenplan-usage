@@ -62,8 +62,8 @@ describe('QwenAiCloudAdapter', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  function adapterFor() {
-    const profile = resolveProfiles({ route: { baseURL, apiKeyEnv: 'TEST_KEY' } }).get('route');
+  function adapterFor(modelLimits) {
+    const profile = resolveProfiles({ route: { baseURL, apiKeyEnv: 'TEST_KEY', modelLimits } }).get('route');
     return createAdapter({
       profiles: () => new Map([['route', profile]]),
       resolveCredential: async () => ({ apiKey: 'sk-sp-test', baseURL, ref: 'TEST_KEY' }),
@@ -76,6 +76,20 @@ describe('QwenAiCloudAdapter', () => {
       modelsDev: { load: async () => new Map([['qwen9-max', { context: 262144, image: false }]]) },
     });
   }
+
+  it('applies capacity overrides to both live and built-in models without pinning ids', async () => {
+    const adapter = adapterFor({
+      'qwen9-max': { contextWindow: 64000, maxTokens: 4000 },
+      'qwen3.8-max': { contextWindow: 32000 },
+      retired: { contextWindow: 8000 },
+    });
+    const live = await adapter.resolveModel('route', 'qwen9-max');
+    assert.equal(live.context.contextWindow, 64000);
+    assert.equal(live.defaultMaxTokens, 4000);
+    assert.deepEqual(live.inputModalities, ['text']);
+    assert.equal((await adapter.resolveModel('route', 'qwen3.8-max')).context.contextWindow, 32000);
+    assert.ok(!(await adapter.listModels('route')).some(model => model.id === 'retired'));
+  });
 
   const options = (overrides = {}) => ({
     provider: 'route',

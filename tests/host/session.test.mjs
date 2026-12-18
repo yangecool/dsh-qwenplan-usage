@@ -202,3 +202,29 @@ test("a momentary gateway refusal keeps the stored grant", async () => {
 		await upstream.close();
 	}
 });
+
+test("a failed refresh preserves only the same grant's ring percentage", async () => {
+	const credentials = memoryCredentials({ accessToken: "first", user: { id: "1" } });
+	let fail = false;
+	const session = createSession({
+		config: { cacheMs: 60_000 },
+		credentials,
+		usage: {
+			invalidate() {},
+			async fetch() {
+				if (fail) throw new Error("offline");
+				return { percent: 57 };
+			}
+		}
+	});
+	assert.equal((await session.status()).usage.percent, 57);
+	fail = true;
+	const stale = (await session.status(true)).usage;
+	assert.equal(stale.cachedPercent, 57);
+	assert.equal(stale.percent, undefined);
+	assert.ok(stale.error);
+	await credentials.write({ accessToken: "second", user: { id: "2" } });
+	assert.equal((await session.status(true)).usage.cachedPercent, undefined);
+	await session.signOut();
+	assert.equal((await session.status()).usage, null);
+});

@@ -49,7 +49,8 @@ Or install it with `plugin_manager` (`install_bundle target=github:yangecool/dsh
   `account.qianwenai.com` link; after approval on any phone or browser the page
   refreshes automatically within two seconds.
 - **Model gating**: only sessions on the Qwen provider route show the credit
-  ring; Grok sessions show Grok's own ring.
+  ring. During a temporary lookup failure the ring keeps the last percentage
+  for the current grant. A dash means no reading is available.
 - **Qwen AI Cloud (China) Token Plan provider**: the `qwenai-cloud-cn` route on
   the `llm` seam speaks Chat Completions to the plan's compatible-mode
   endpoint, with per-family reasoning levels, live model discovery from
@@ -65,8 +66,11 @@ Or install it with `plugin_manager` (`install_bundle target=github:yangecool/dsh
   brand rules filter the list and add local naming recommendations; newly
   discovered model ids are marked and can be filtered; the saved-selector
   preview is read-only. Refresh the list and run per-model or batch Auto review
-  checks. The DSH **Settings → Models** provider card holds the Qwen API key
-  and stays in sync with the sidebar settings. The usage and settings pages
+  checks. The DSH **Settings → Models** provider card holds the Qwen API key.
+  In **Qwen Token Plan → Settings**, click the pencil beside a model to set
+  its context window and default maximum output in tokens. Clear either field
+  to restore its default. Click **Apply**, then **Save models**. Overrides live in `modelLimits` by raw model ID and
+  do not add models to the chat list. The usage and settings pages
   follow the Harness light/dark theme.
 - **Subscription web search**: one side request to the plan's Responses
   endpoint with the server-side `web_search` tool; it stays out of the main

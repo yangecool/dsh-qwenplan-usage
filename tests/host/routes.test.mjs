@@ -140,12 +140,14 @@ describe('plugin routes', () => {
         tokenPlanEndpoint: 'official',
         endpointManaged: true,
         modelNames: { a: { displayName: 'Model A' } },
+        modelLimits: { a: { contextWindow: 32000 } },
         brandRules: [{ prefix: 'nova', label: 'Nova AI', style: 'space' }],
       }]]),
     };
     const { handlers } = setup(named);
     const models = await invoke(handlers.get('/qwenplan-usage/provider/models'));
     assert.deepEqual(models.body.modelNames, { a: { displayName: 'Model A' } });
+    assert.deepEqual(models.body.modelLimits, { a: { contextWindow: 32000 } });
     assert.deepEqual(models.body.brandRules, [{ prefix: 'nova', label: 'Nova AI', style: 'space' }]);
     const settings = await invoke(handlers.get('/qwenplan-usage/provider/settings'));
     assert.deepEqual(settings.body.modelNames, { a: { displayName: 'Model A' } });

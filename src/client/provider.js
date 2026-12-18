@@ -5,7 +5,7 @@
  * settings tab, plus the composer model-selector styling. The picker lists
  * the route's full offer, supports per-model naming/version overrides, local
  * brand rules, discovery markers, Auto review checks, and the save that
- * writes `visibleModels` and `modelNames`.
+ * writes `visibleModels`, `modelNames`, and per-model limits.
  */
 import { createIcon } from './icons.js';
 import QwenModelNames from '../../lib/shared/qwen-model-names.js';
@@ -94,10 +94,10 @@ const DICT = {
     probeSummaryFail: '，{{count}} 个失败，可重试',
     newFilter: '新发现 {{count}}',
     newLabel: '新',
-    nameButton: '命名',
-    editTitle: '编辑显示名和版本号',
-    nameDialogNew: '设置对话显示名',
-    nameDialogEdit: '编辑对话显示名',
+    nameButton: '设置',
+    editTitle: '编辑模型设置',
+    nameDialogNew: '设置新模型',
+    nameDialogEdit: '编辑模型设置',
     modelId: '模型 ID',
     displayName: '显示名称',
     displayNamePlaceholder: '填写对话中的名称',
@@ -113,6 +113,10 @@ const DICT = {
     reviewLabel: '自动审查',
     apply: '应用到列表',
     chooseModel: '勾选此模型',
+    'limits.contextWindow': '上下文窗口',
+    'limits.maxTokens': '最大输出 Token 数',
+    'limits.default': '使用模型默认值',
+    'limits.invalid': '请输入正整数，最大输出不能超过上下文窗口。',
     cancel: '取消',
     close: '关闭',
     applyNote: '已应用到列表，点击「保存模型」后生效。',
@@ -233,10 +237,10 @@ const DICT = {
     probeSummaryFail: ', {{count}} failed and can be retried',
     newFilter: 'New {{count}}',
     newLabel: 'New',
-    nameButton: 'Name',
-    editTitle: 'Edit display name and version',
-    nameDialogNew: 'Set chat display name',
-    nameDialogEdit: 'Edit chat display name',
+    nameButton: 'Edit',
+    editTitle: 'Edit model settings',
+    nameDialogNew: 'Set up new model',
+    nameDialogEdit: 'Edit model settings',
     modelId: 'Model ID',
     displayName: 'Display name',
     displayNamePlaceholder: 'Name in chat',
@@ -252,6 +256,10 @@ const DICT = {
     reviewLabel: 'Auto review',
     apply: 'Apply to list',
     chooseModel: 'Select this model',
+    'limits.contextWindow': 'Context window',
+    'limits.maxTokens': 'Max output tokens',
+    'limits.default': 'Use model default',
+    'limits.invalid': 'Use positive integers. Output cannot exceed the context window.',
     cancel: 'Cancel',
     close: 'Close',
     applyNote: 'Applied to the list. Press Save models to keep it.',
@@ -743,9 +751,27 @@ function sanitizeBrandRules(value) {
     .map((rule) => ({ prefix: rule.prefix, label: rule.label, style: rule.style === 'space' ? 'space' : 'dash' }));
 }
 
-function sameOverrides(a, b) {
-  return (a?.displayName ?? undefined) === (b?.displayName ?? undefined)
-    && (a?.displayVersion ?? undefined) === (b?.displayVersion ?? undefined);
+export function parseLimits(draft) {
+  const limits = {};
+  for (const key of ['contextWindow', 'maxTokens']) {
+    if (draft[key] == null || draft[key] === '') continue;
+    const n = Number(draft[key]);
+    if (!Number.isSafeInteger(n) || n < 1) throw new RangeError(key);
+    limits[key] = n;
+  }
+  if (limits.maxTokens > limits.contextWindow) throw new RangeError('maxTokens');
+  return limits;
+}
+
+function sameLimits(a, b) {
+  return a?.contextWindow === b?.contextWindow && a?.maxTokens === b?.maxTokens;
+}
+
+function draftChanged(a, b) {
+  return a.picked !== b.picked
+    || a.overrides?.displayName !== b.overrides?.displayName
+    || a.overrides?.displayVersion !== b.overrides?.displayVersion
+    || !sameLimits(a.limits, b.limits);
 }
 
 function brandPrefixOf(id, brandRules) {
@@ -757,7 +783,7 @@ function ChatChip({ name, version, id, remainingPercent, effort }) {
   const remaining = typeof remainingPercent === 'number' && Number.isFinite(remainingPercent)
     ? Math.max(0, Math.min(100, remainingPercent))
     : null;
-  const label = remaining === null ? 'Q' : String(Math.round(remaining));
+  const label = remaining === null ? '—' : String(Math.round(remaining));
   const ring = 'M21 1H31A10 10 0 0 1 31 21H11A10 10 0 0 1 11 1H21Z';
   return React.createElement('div', {
     className: 'qpu-chat-chip',
@@ -869,8 +895,8 @@ function useDialog(ref, initialFocusRef, onClose) {
   return onCancel;
 }
 
-/** Naming dialog: display name, version, recommendation, preview, and check. */
-function NamingDialog(props) {
+/** Per-model settings, preview, and review check. */
+function ModelDialog(props) {
   const { model, draft, brandRules, isNew, resolvedNames, review } = props;
   const dialogRef = React.useRef(null);
   const nameRef = React.useRef(null);
@@ -878,6 +904,8 @@ function NamingDialog(props) {
   const [name, setName] = React.useState(initial.name);
   const [version, setVersion] = React.useState(initial.version);
   const [picked, setPicked] = React.useState(draft.picked);
+  const [limits, setLimits] = React.useState(draft.limits ?? {});
+  const [invalid, setInvalid] = React.useState(false);
   const onCancel = useDialog(dialogRef, nameRef, props.onClose);
   const recommendation = QwenModelNames.suggest(model.id, brandRules);
   const same = name.trim() === recommendation.name && version.trim() === recommendation.version;
@@ -896,8 +924,16 @@ function NamingDialog(props) {
       : '';
   const submit = (event) => {
     event.preventDefault();
+    let parsed;
+    try {
+      parsed = parseLimits(limits);
+    } catch {
+      setInvalid(true);
+      return;
+    }
     props.onApply({
       picked,
+      limits: parsed,
       overrides: QwenModelNames.diff(model.id, name, version, brandRules),
     });
   };
@@ -952,6 +988,20 @@ function NamingDialog(props) {
     warning === ''
       ? null
       : React.createElement('div', { className: 'qpu-alias-warning', role: 'status' }, warning),
+    React.createElement('div', { className: 'qpu-capacities' },
+      ['contextWindow', 'maxTokens'].map((key) =>
+        React.createElement('label', { key, className: 'qpu-field' },
+          translate('limits.' + key),
+          React.createElement('input', {
+            type: 'number', inputMode: 'numeric', min: 1, step: 1,
+            placeholder: translate('limits.default'),
+            value: limits[key] ?? '',
+            onChange: (event) => {
+              setLimits({ ...limits, [key]: event.target.value });
+              setInvalid(false);
+            },
+          })))),
+    invalid && React.createElement('div', { className: 'qpu-alias-warning', role: 'alert' }, translate('limits.invalid')),
     React.createElement('div', { className: 'qpu-sample' },
       React.createElement('span', null, translate('previewLabel')),
       React.createElement('div', { className: 'qpu-live-chip' },
@@ -1322,6 +1372,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
       nextCommitted[id] = {
         picked,
         overrides: { ...(savedNames[id] ?? {}) },
+        limits: body.modelLimits?.[id] ?? {},
       };
     }
     const previousIds = new Set(modelsRef.current.map((model) => model.id));
@@ -1331,9 +1382,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
       const id = model.id;
       const committedEntry = nextCommitted[id];
       const previous = previousIds.has(id) ? previousDrafts[id] : undefined;
-      nextDrafts[id] = preserveDrafts && previous !== undefined
-        ? { picked: previous.picked, overrides: { ...previous.overrides } }
-        : { picked: committedEntry.picked, overrides: { ...committedEntry.overrides } };
+      nextDrafts[id] = preserveDrafts && previous !== undefined ? previous : committedEntry;
     }
     const ordered = [...offered].sort((a, b) => (
       Number(isNewId(b.id)) - Number(isNewId(a.id))
@@ -1474,6 +1523,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
     const added = selected.filter((id) => !kept.includes(id));
     const nextVisible = [...kept, ...added, ...preservedRef.current.visible];
     const nextNames = { ...preservedRef.current.overrides };
+    const limitEdits = [];
     const normalized = {};
     const dirtyIds = new Set();
     for (const model of offered) {
@@ -1481,10 +1531,16 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
       const previous = committedState[model.id] ?? { picked: false, overrides: {} };
       const resolved = QwenModelNames.resolve(model.id, draft.overrides, rules);
       const diff = QwenModelNames.diff(model.id, resolved.name, resolved.version, rules);
-      if (draft.picked !== previous.picked || !sameOverrides(draft.overrides, previous.overrides)) {
+      if (draftChanged(draft, previous)) {
         dirtyIds.add(model.id);
       }
-      normalized[model.id] = { picked: draft.picked, overrides: diff };
+      if (!sameLimits(draft.limits, previous.limits)) {
+        const path = ['providers', ROUTE, 'modelLimits', model.id];
+        limitEdits.push(Object.keys(draft.limits).length
+          ? { op: 'set', path, value: draft.limits }
+          : { op: 'unset', path });
+      }
+      normalized[model.id] = { ...draft, overrides: diff };
       if (Object.keys(diff).length > 0) nextNames[model.id] = diff;
     }
     setBusy('save');
@@ -1492,6 +1548,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
       await mutateSettings([
         { op: 'set', path: ['providers', ROUTE, 'visibleModels'], value: nextVisible },
         { op: 'set', path: ['providers', ROUTE, 'modelNames'], value: nextNames },
+        ...limitEdits,
       ], await readRevision());
       if (!alive.current) return;
       const nextKnown = new Set(knownRef.current);
@@ -1504,18 +1561,11 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
         Number(!nextKnown.has(b.id)) - Number(!nextKnown.has(a.id))
         || Number(normalized[b.id]?.picked) - Number(normalized[a.id]?.picked)
       ));
-      const updatedDrafts = {};
-      for (const model of ordered) {
-        updatedDrafts[model.id] = {
-          picked: normalized[model.id].picked,
-          overrides: { ...normalized[model.id].overrides },
-        };
-      }
       knownRef.current = nextKnown;
       setKnown(nextKnown);
       committedRef.current = normalized;
       setCommitted(normalized);
-      setDrafts(updatedDrafts);
+      setDrafts(normalized);
       setSavedOrder(nextVisible);
       setModels(ordered);
       if (freshOnly && !ordered.some((model) => !nextKnown.has(model.id))) setFreshOnly(false);
@@ -1611,7 +1661,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
   const changed = models.filter((model) => {
     const draft = drafts[model.id] ?? { picked: false, overrides: {} };
     const saved = committed[model.id] ?? { picked: false, overrides: {} };
-    return draft.picked !== saved.picked || !sameOverrides(draft.overrides, saved.overrides);
+    return draftChanged(draft, saved);
   }).length;
   const resolvedNames = {};
   for (const model of models) {
@@ -1647,8 +1697,8 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
     setDrafts((current) => ({
       ...current,
       [id]: {
+        ...current[id],
         picked,
-        overrides: { ...(current[id]?.overrides ?? {}) },
       },
     }));
   };
@@ -1658,8 +1708,8 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
       const next = { ...current };
       for (const model of visibleModels) {
         next[model.id] = {
+          ...current[model.id],
           picked: value,
-          overrides: { ...(current[model.id]?.overrides ?? {}) },
         };
       }
       return next;
@@ -1796,7 +1846,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
     const saved = committed[model.id] ?? { picked: false, overrides: {} };
     const value = resolvedNames[model.id];
     const isNew = !known.has(model.id);
-    const dirty = draft.picked !== saved.picked || !sameOverrides(draft.overrides, saved.overrides);
+    const dirty = draftChanged(draft, saved);
     const review = reviewFor(model, endpointId, reviewResults, false, busy);
     const checkId = `qpu-model-pick-${index}`;
     return React.createElement('div', {
@@ -1911,7 +1961,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
       : React.createElement('div', { className: 'qpu-tip', role: 'status' }, note),
     editingModel === undefined
       ? null
-      : React.createElement(NamingDialog, {
+      : React.createElement(ModelDialog, {
         key: editingModel.id,
         model: editingModel,
         draft: drafts[editingModel.id] ?? { picked: false, overrides: {} },
@@ -1925,9 +1975,9 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
           const previous = committedRef.current[editingModel.id] ?? { picked: false, overrides: {} };
           setDrafts((current) => ({
             ...current,
-            [editingModel.id]: { picked: result.picked, overrides: { ...result.overrides } },
+            [editingModel.id]: result,
           }));
-          const dirty = result.picked !== previous.picked || !sameOverrides(result.overrides, previous.overrides);
+          const dirty = draftChanged(result, previous);
           setEditingId(null);
           if (dirty) showNote(translate('applyNote'));
         },
@@ -2096,7 +2146,7 @@ export function ProviderSettings({ scopeKey = '', remainingPercent = null } = {}
       })));
 }
 
-/** Minimal API-key card shown in DSH Settings → Models provider card. */
+/** API key only in DSH Settings → Models. */
 export function ProviderKeyCard() {
   const [ref, setRef] = React.useState('QWENCLOUD_TOKEN_PLAN_API_KEY');
   const [configured, setConfigured] = React.useState(false);
