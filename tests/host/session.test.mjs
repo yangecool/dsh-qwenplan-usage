@@ -5,7 +5,7 @@ import { createSession } from "../../lib/host/session.js";
 import { createUsageClient } from "../../lib/host/api.js";
 import { memoryCredentials, startUpstream, waitFor } from "../../scripts/test-upstream.mjs";
 
-const UA = "qwen-cli/1.12.0";
+const UA = "qianwen-cli/1.15.0";
 
 function configFor(upstream, overrides = {}) {
 	return {

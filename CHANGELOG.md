@@ -3,6 +3,17 @@
 All notable changes to this plugin are documented here. Version numbers follow
 [SemVer](https://semver.org/).
 
+## Unreleased
+
+- Authorization, quota and usage history now default to the CLI User-Agent
+  `qianwen-cli/1.15.0`. Existing configuration overrides still apply.
+- The plan overview pairs remaining Credits with current-period token usage
+  and compares credit usage with elapsed time.
+- Personal Token Plan charts use QianWen CLI 1.15.0 telemetry. Select a
+  metric, explore daily, hourly or minute totals, and expand exact counts.
+- Settings keeps the model filters and actions in place during loading and
+  requests the list once after the endpoint settings arrive.
+
 ## [0.2.1] - 2026-12-18
 
 ### Added

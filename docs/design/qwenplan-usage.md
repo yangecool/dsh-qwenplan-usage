@@ -4,7 +4,7 @@ English (current) | [中文](qwenplan-usage.zh-CN.md)
 
 > Status: implemented. Version 0.2.0 merges the Qwen AI Cloud (China) Token Plan provider (`dsh-plugin-qwenai-cloud-cn`) into this plugin and targets DSH 0.3.0 RC.
 > Premise: **no `qianwen` CLI install, cookie file, or browser on the host** — port the relevant official CLI source into the plugin.
-> Port baseline: `QianWen-AI/qianwen-cli` tag **v1.12.0** (Apache-2.0).
+> Port baseline: `QianWen-AI/qianwen-cli` tag **v1.12.0** and **v1.15.0** (telemetry, Apache-2.0).
 
 ## 1. Background
 
@@ -62,6 +62,7 @@ Quota data does live behind the console session, but the console is not the only
 remote browser (192.168.88.89:3080)
 └─ sidebar.panellist icon + main page + composer ring + settings tab (lib/client.js)
    ├─ GET  /qwenplan-usage/status
+   ├─ GET  /qwenplan-usage/history
    ├─ POST /qwenplan-usage/connect
    ├─ POST /qwenplan-usage/cancel
    └─ POST /qwenplan-usage/sign-out
@@ -142,7 +143,7 @@ host plugin (lib/index.js)
 
 Two shapes mean the same thing, both mapping to `unauthorized`: an outer `code !== "200"`, or `data.success === false && data.errorCode === "BailianGateway.Login.NotLogined"`. A derived token that expires (401) is re-issued **once** before failing.
 
-Every request carries the **official UA** `user-agent: qianwen-cli/<version>` (default `qianwen-cli/1.12.0`, overridable through Config). The protocol and its source are the official client's, so the UA keeps the same identity and avoids UA/client-fingerprint gating or filtering upstream; this is an explicit project decision, see §12.
+Every request carries the **official UA** `user-agent: qianwen-cli/<version>` (default `qianwen-cli/1.15.0`, overridable through Config). The protocol and its source are the official client's, so the UA keeps the same identity and avoids UA/client-fingerprint gating or filtering upstream; this is an explicit project decision, see §12.
 
 **Differences from the old plugin**: cookie + `sec_token` become Bearer (after the derived-token exchange); the cs-data path moves from `/data/api.json` to `/cli/api.json`; `cornerstoneParam` now lives inside `params.Data` and gains `switchUserType`. The response envelope (`DataV2.data.data`) is unchanged, so the old `unwrapZelda` / `assembleUsage` can move over as-is.
 
@@ -215,17 +216,22 @@ fetchedAt
 
 - Sidebar icon: the Qwen mark; the brand color marks the active panel.
 - Top bar: brand, Usage/Settings segmented tabs, connection status, refresh, and disconnect/connect. The page follows Harness light/dark (`body[data-ds-dark-theme]`) with the plugin palette; the preview theme toggle is not reproduced.
-- Usage page: plan card (plan name/spec badge, period, remaining days, renewal), a stadium usage gauge drawn from the raw `ratio` with a rounded display percent, used/remaining/total credits (missing values render `—`, never zero), reset/expiry text, booster list, and the quota/authorization note. Disconnected, loading, authorizing, no-subscription, upstream-error, expired-authorization, and missing-window states each have their own notice.
+- The dashboard shows remaining Credits, cycle tokens, plan progress and boosters. The seven-day trend can switch to today, 14 days or the plan period. Select bars to review hours and minutes, or expand the table for cached input.
 - Settings page: endpoint radio rows with a breakable full URL and latency test; endpoint save and model save are separate actions. The model grid shows selected/total count, search over raw id/recommended name/manual name/version, brand and newly-discovered filters, a selected-only switch, stable row positions while toggling, newly-discovered and selected-first ordering, dot-plus-text review states (pending / checking / ready / unverified / failed, with retry), single and batch checks, refresh, select/clear (scope named while filtering), a read-only saved-selector preview, and disabled states while busy.
 - Model naming: a naming dialog shows the read-only raw id plus display-name and version fields recommended from the id, supports per-field manual overrides, clearing the version to hide the tag, restoring recommendations, and a live chat-bubble preview. Overrides are stored per raw id as only the fields differing from the recommendation (`displayVersion: ""` hides the tag). The host adapter resolves the same shared naming helper so the chat selector updates after save. Local brand rules (prefix/label/separator) only affect naming recommendations and filtering; they never add models, change selections, or call the endpoint. Discovery compares raw ids per account/plan/endpoint scope, marks new ids (unchecked by default), and keeps the current list, drafts, and last successful snapshot when refresh fails; cancel and save failures also leave the committed configuration untouched.
 - When `autoRenew === false`, label `endTime` as an **expiry**, not a reset.
 - Team edition: when `seatTiers` is non-empty, append a seat list to the expanded panel; with no subscription today, personal accounts see no team UI at all.
+
+### Personal Token Plan history
+
+The host calls `BroadScopeAspnGateway` at `/data/v2/api.json` with the account grant and `TokenPlanPersonal` / `model_usage` in `Data.reqDTO`. It reads `originData` or downloads JSON from HTTPS OSS with no credentials or redirects. Points mark bucket ends. The host returns bucket starts in UTC+8, splits the plan into requests of up to 14 days and includes the first day from the activation minute. Metrics are summed independently. Only the open usage page requests history. The in-memory cache is scoped to the grant and range, for five minutes or one hour for ranges that ended over a day ago. Telemetry failures leave the credit ring available.
 
 ## 7. Endpoints and configuration
 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/qwenplan-usage/status` | `{auth:{state,user?,expireAt?}, usage?, error?}` |
+| GET | `/qwenplan-usage/history` | `day=YYYY-MM-DD`, `hour=HH`, `cycle=1`, `refresh=1` |
 | POST | `/qwenplan-usage/connect` | `{state:"authorizing", verificationUrl, expiresIn}` / `{state:"already_connected"}` |
 | POST | `/qwenplan-usage/cancel` | Stops a pending authorization, back to `unauthorized` |
 | POST | `/qwenplan-usage/sign-out` | Clears the token (keeps `clientId`) |
@@ -250,7 +256,7 @@ Client behavior:
 | `cacheMs` | `60000` | usage cache lifetime |
 | `pollMs` | `15000` | ready poll interval (authorizing is fixed at 2 s) |
 | `timeoutMs` | `20000` | per-upstream-request timeout |
-| `userAgent` | `qianwen-cli/1.12.0` | aligned with the port baseline; override if upstream changes |
+| `userAgent` | `qianwen-cli/1.15.0` | aligned with the port baseline; override if upstream changes |
 
 The configurable bases double as the test seam: unit tests point all three URLs at a local `node:http` fake and never touch the network.
 
@@ -310,7 +316,7 @@ The configurable bases double as the test seam: unit tests point all three URLs 
 1. The real shape of team `seatTiers` / `specType` — no team subscription yet; add UI when there is one.
 2. The actual `access_token` lifetime, which drives how often "Re-authorize" appears.
 3. The derived `cliAccessToken` lifetime and whether it can be re-issued freely (currently: memory cache + re-issue on 401).
-4. UA tracking: whether the `userAgent` default follows official CLI releases (pinned at `1.12.0`, overridable through Config); and what to do if upstream starts validating non-official sources (e.g. request signing).
+4. UA tracking: whether the `userAgent` default follows official CLI releases (pinned at `1.15.0`, overridable through Config); and what to do if upstream starts validating non-official sources (e.g. request signing).
 5. The exact `NOTICE` text and the README's Source/License section, which must also disclose the decision to send the official `qianwen-cli/<version>` UA and why.
 
 ## 13. Rejected alternatives

@@ -102,7 +102,8 @@ test("Config resolves documented defaults and overrides", () => {
 	assert.equal(config.authUrl, "http://127.0.0.1:1");
 	assert.equal(config.apiUrl, "https://cli.qianwenai.com");
 	assert.equal(config.csDataUrl, "https://cs-data.qianwenai.com");
-	assert.equal(config.userAgent, "qwen-cli/1.12.0");
+	assert.equal(config.userAgent, "qianwen-cli/1.15.0");
+	assert.equal(Config({ userAgent: "custom/2" }).userAgent, "custom/2");
 	assert.equal(config.cacheMs, 60_000);
 });
 
@@ -138,6 +139,9 @@ test("connect, wait for approval, then read quota", async () => {
 			}, { timeoutMs: 250, stepMs: 5 });
 		}
 		assert.ok(ready, "the widget became ready");
+		for (const call of upstream.calls) {
+			assert.equal(call.headers["user-agent"], "qianwen-cli/1.15.0", call.path);
+		}
 
 		const status = await get(host.base, "/qwenplan-usage/status");
 		assert.equal(status.body.usage.percent, 42);

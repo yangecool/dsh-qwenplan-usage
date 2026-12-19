@@ -4,7 +4,7 @@
 
 > 状态：已实现。0.2.0 版本把千问 AI 云（国内）Token Plan 供应商（`dsh-plugin-qwenai-cloud-cn`）合入本插件，面向 DSH 0.3.0 RC。
 > 决策前提：**宿主不安装 `qianwen` CLI、不读 Cookie、不启动浏览器**——把官方 CLI 里用得到的源码移植进插件。
-> 移植基线：`QianWen-AI/qianwen-cli` tag **v1.12.0**（Apache-2.0）。
+> 移植基线：`QianWen-AI/qianwen-cli` tag **v1.12.0** 和 **v1.15.0**（历史消耗，Apache-2.0）。
 
 ## 1. 背景与问题
 
@@ -62,6 +62,7 @@
 远端浏览器 (192.168.88.89:3080)
 └─ sidebar.panellist 图标 + 用量页 + 输入框额度环 + 设置标签页 (lib/client.js)
    ├─ GET  /qwenplan-usage/status
+   ├─ GET  /qwenplan-usage/history
    ├─ POST /qwenplan-usage/connect
    ├─ POST /qwenplan-usage/cancel
    └─ POST /qwenplan-usage/sign-out
@@ -141,7 +142,7 @@
 
 鉴权失败有两种表现，都要映射到 `unauthorized`：外层 `code !== "200"`，或 `data.success === false && data.errorCode === "BailianGateway.Login.NotLogined"`。派生令牌失效（401）时**重签一次**再重试，仍失败才降级。
 
-请求统一带**官方 UA** `user-agent: qianwen-cli/<version>`（默认 `qianwen-cli/1.12.0`，可经 Config 改）。既然协议与来源就是官方客户端，UA 也保持同一身份，避免上游按 UA/客户端特征做灰度或拦截；这是本项目的明确决策，见 §12。
+请求统一带**官方 UA** `user-agent: qianwen-cli/<version>`（默认 `qianwen-cli/1.15.0`，可经 Config 改）。既然协议与来源就是官方客户端，UA 也保持同一身份，避免上游按 UA/客户端特征做灰度或拦截；这是本项目的明确决策，见 §12。
 
 **与旧插件的差别**：Cookie + `sec_token` 换成 Bearer（先换派生令牌）；cs-data 路径从 `/data/api.json` 变为 `/cli/api.json`；`cornerstoneParam` 进了 `params.Data` 且多了 `switchUserType`。响应信封 `DataV2.data.data` 不变，旧插件的 `unwrapZelda` / `assembleUsage` 可以整体迁入。
 
@@ -213,17 +214,22 @@ fetchedAt
 
 - 侧边栏图标：千问品牌 mark，选中态用 brand 色。
 - 顶栏：品牌、用量/设置分段标签、连接状态、刷新与断开/连接。页面跟随 Harness 的浅色/深色主题（`body[data-ds-dark-theme]`），使用插件自己的配色；不复制预览里的主题切换按钮。
-- 用量页：套餐卡（套餐名/规格徽标、周期、剩余天数、续费方式）、按原始 `ratio` 绘制的腰圆用量环（仅展示百分比取整）、已用/剩余/总额度（缺失值显示 `—`，不显示零）、重置/到期提示、加油包列表与额度授权说明。未连接、加载中、授权中、无订阅、上游失败、授权过期和无用量窗口分别有独立提示。
+- 用量页并排显示剩余 Credits、本期 Token、套餐进度和加油包。近 7 天趋势可切换到今日、近 14 天和本期。点柱形查看小时或分钟分布，展开表格查看缓存输入。
 - 设置页：横向端点单选行，显示可断行的完整地址和测速；保存端点与保存模型是两个独立动作。模型网格显示已选/总数、按原始 ID/推荐名/手动名/版本搜索、品牌与新发现筛选、仅看已选开关、勾选时保持行位置、新发现与已选项置前、圆点加文字的审查状态（待检测 / 检测中 / 可自动审查 / 未适配 / 检测失败，可重试）、单项与批量检测、刷新、全选/清空（筛选时标明作用范围）、只读的已保存对话预览及忙碌时的禁用态。
 - 模型命名：命名弹窗展示只读原始 ID、按 ID 推荐并可手改的显示名称与版本号；清空版本号隐藏标签，支持恢复推荐，并实时更新对话胶囊预览。人工覆盖按原始 ID 只存与推荐不同的字段（`displayVersion: ""` 表示隐藏标签）。宿主适配器复用同一份命名工具，保存后对话选择器随之更新。本地品牌规则（前缀/名称/分隔符）只影响命名推荐与筛选，不会添加模型、改变选中状态或调用端点。发现逻辑按账号/套餐/端点范围对比原始 ID，新 ID 默认不勾选并单独标记；刷新失败时保留当前列表、草稿与上次成功快照；取消与保存失败也不覆盖已保存配置。
 - `autoRenew === false` 时把 `endTime` 标注为“到期”而不是“重置”。
 - 团队版：`seatTiers` 非空时在展开面板追加席位列表；当前无订阅，个人账号看不到任何团队 UI。
+
+### 个人 Token Plan 历史
+
+宿主用账号令牌调用 `/data/v2/api.json` 上的 `BroadScopeAspnGateway`，将 `TokenPlanPersonal` 与 `model_usage` 放在 `Data.reqDTO`。解析 `originData` 或仅从 HTTPS OSS 地址下载 JSON，不转发凭据、不跟随重定向。按北京时间将每个点的结束时间还原为区间起点。每次请求最多 14 天，月度套餐首日按生效分钟截取。各指标独立求和。用量页打开时才请求历史，宿主按授权和时间段在内存缓存 5 分钟，超过一天的历史区间缓存 1 小时。历史查询失败不影响额度环。
 
 ## 7. 接口与配置
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/qwenplan-usage/status` | `{auth:{state,user?,expireAt?}, usage?, error?}` |
+| GET | `/qwenplan-usage/history` | `day=YYYY-MM-DD`, `hour=HH`, `cycle=1`, `refresh=1` |
 | POST | `/qwenplan-usage/connect` | `{state:"authorizing", verificationUrl, expiresIn}` / `{state:"already_connected"}` |
 | POST | `/qwenplan-usage/cancel` | 结束在途授权，回 `unauthorized` |
 | POST | `/qwenplan-usage/sign-out` | 清 token（保留 clientId） |
@@ -248,7 +254,7 @@ fetchedAt
 | `cacheMs` | `60000` | 额度缓存 |
 | `pollMs` | `15000` | 就绪态轮询（授权中固定 2 s） |
 | `timeoutMs` | `20000` | 单次上游请求超时 |
-| `userAgent` | `qianwen-cli/1.12.0` | 与移植基线对齐；上游改版时可覆盖 |
+| `userAgent` | `qianwen-cli/1.15.0` | 与移植基线对齐；上游改版时可覆盖 |
 
 可配置基址同时是测试注入点：单测把三个 URL 指向本地 `node:http` 假服务，不打真网络。
 
@@ -308,7 +314,7 @@ fetchedAt
 1. 团队版 `seatTiers` / `specType` 的真实形状——暂无团队订阅，等有账号再补 UI。
 2. `access_token` 的实际有效期（决定“重新授权”提醒的频率）。
 3. 派生 `cliAccessToken` 的有效期与是否可重复换发（当前按“内存缓存 + 401 重签”实现）。
-4. UA 跟随：官方 CLI 升级后 `userAgent` 默认值是否跟着升（当前钉 `1.12.0`，可用 Config 覆盖）；若上游开始校验非官方来源（如请求签名），再评估回退方案。
+4. UA 跟随：官方 CLI 升级后 `userAgent` 默认值是否跟着升（当前钉 `1.15.0`，可用 Config 覆盖）；若上游开始校验非官方来源（如请求签名），再评估回退方案。
 5. 协议合规文本：`NOTICE` 内容，以及 README 的 Source/License 段落——需同时披露“请求使用官方 UA `qianwen-cli/<version>`”这一决定及理由。
 
 ## 13. 被否方案

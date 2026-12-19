@@ -18,6 +18,7 @@ await build({
   entryPoints: ['src/client/index.js'],
   outfile,
   bundle: true,
+  loader: { ".css": "text" },
   format: 'iife',
   platform: 'browser',
   target: ['es2022'],

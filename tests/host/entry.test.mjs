@@ -84,6 +84,7 @@ test('apply wires the provider module, settings namespace, and same-origin route
   assert.deepEqual([...routes.keys()].sort(), [
     '/qwenplan-usage/cancel',
     '/qwenplan-usage/connect',
+    '/qwenplan-usage/history',
     '/qwenplan-usage/provider/endpoint-test',
     '/qwenplan-usage/provider/models',
     '/qwenplan-usage/provider/review-check',

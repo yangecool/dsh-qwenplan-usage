@@ -5,6 +5,7 @@ import { registerProviderRoutes, registerUsageRoutes } from '../../lib/host/rout
 /** A session stand-in for the usage routes. */
 const session = {
   status: async () => ({ auth: { state: 'unauthorized' } }),
+  history: async (query, force) => ({ query, force }),
   connect: async () => ({ auth: { state: 'authorizing' } }),
   cancel: async () => ({ auth: { state: 'unauthorized' } }),
   signOut: async () => ({ auth: { state: 'unauthorized' } }),
@@ -61,6 +62,16 @@ const llm = {
 };
 
 describe('plugin routes', () => {
+  it('restricts history to same-origin owner GETs and passes only supported filters', async () => {
+    const { handlers } = setup(llm);
+    const handler = handlers.get('/qwenplan-usage/history');
+    assert.equal((await invoke(handler, { peer: null })).status, 403);
+    assert.equal((await invoke(handler, { headers: { host: 'app', origin: 'https://other' } })).status, 403);
+    assert.equal((await invoke(handler, { method: 'POST' })).status, 405);
+    const result = await invoke(handler, { url: '/qwenplan-usage/history?day=2026-03-02&hour=04&cycle=1&refresh=1&url=x' });
+    assert.deepEqual(result.body, { ok: true, query: { day: '2026-03-02', hour: '04', cycle: true }, force: true });
+  });
+
   it('serves the usage status under the plugin prefix', async () => {
     const { handlers } = setup(llm);
     const result = await invoke(handlers.get('/qwenplan-usage/status'));

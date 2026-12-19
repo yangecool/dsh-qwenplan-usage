@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createPkce, issueCliAccessToken, pollDeviceToken, startDeviceFlow } from "../../lib/host/auth.js";
 import { startUpstream } from "../../scripts/test-upstream.mjs";
 
-const UA = "qwen-cli/1.12.0";
+const UA = "qianwen-cli/1.15.0";
 
 test("startDeviceFlow returns the verification URL and sends the official UA", async () => {
 	const upstream = await startUpstream();

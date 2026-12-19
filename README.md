@@ -6,7 +6,7 @@
 ## English
 
 DeepSeek Harness (DSH) plugin that combines Qwen Token Plan quota with the Qwen
-AI Cloud (China) Token Plan provider: a sidebar credit widget with device-code
+AI Cloud (China) Token Plan provider: a usage dashboard with device-code
 authorization, a composer credit ring, the `qwenai-cloud-cn` LLM route with
 model selection and endpoint choice, per-model Auto review checks, and
 subscription web search.
@@ -39,9 +39,15 @@ Or install it with `plugin_manager` (`install_bundle target=github:yangecool/dsh
 
 ### Features
 
-- **Sidebar usage panel**: plan card (period, remaining days, renewal), a
-  stadium usage gauge, used/remaining/total credits, reset/expiry time,
-  booster packs, and disconnected/loading/error states.
+- **Plan overview** shows remaining Credits, monthly plan tokens, credit usage,
+  time elapsed, renewal, and boosters. The daily budget divides remaining plan
+  Credits by the exact days left, excluding boosters.
+- **Usage trends** open on the last seven calendar dates (UTC+8). Select
+  today, 14 days or the current monthly plan. Select a day for hourly usage
+  and an hour for minutes. Switch between total, input, output and available
+  media or tool metrics. Expand the table for exact counts and cached input.
+  The current interval can lag. A dash marks missing data and ≥ marks a
+  reported subtotal. Credits and tokens are measured separately.
 - **Composer credit ring**: remaining credit at a glance; its popover shows the
   plan, remaining credit, reset time, boosters, and refresh, and opens the full
   usage page.
@@ -96,6 +102,7 @@ CLI uses):
 device flow       https://t.qianwenai.com/cli/device/{code,token}
 derived token     POST https://cli.qianwenai.com/data/v2/api.json  (GenerateCLIAccessToken)
 usage/plan/quota  POST https://cs-data.qianwenai.com/cli/api.json  (BroadScopeAspnGateway)
+usage history     POST https://cli.qianwenai.com/data/v2/api.json  (BroadScopeAspnGateway)
 boosters          POST https://cli.qianwenai.com/data/v2/api.json  (DescribeFrInstances)
 ```
 
@@ -105,6 +112,11 @@ Model traffic goes to the selected Token Plan host:
 (Beijing). Both hosts use the same `QWENCLOUD_TOKEN_PLAN_API_KEY`; there is no
 automatic credential adoption across hosts. Each endpoint row can be
 latency-tested; custom endpoints are configuration-only for now.
+
+The dashboard requests personal Token Plan history only while open. The host
+uses the v1.15.0 telemetry protocol, splits longer plan periods into requests
+of at most 14 days and reads signed OSS downloads without the account token.
+The first plan day starts at the activation minute.
 
 The quota protocol logic is ported from the official
 [`@qianwenai/qianwen-cli`](https://github.com/QianWen-AI/qianwen-cli) v1.12.0
@@ -126,7 +138,7 @@ All quota keys are optional and can be overridden in the plugin configuration or
 | `cacheMs` | `60000` | quota cache |
 | `pollMs` | `15000` | ready-state poll interval |
 | `timeoutMs` | `20000` | single upstream timeout |
-| `userAgent` | `qwen-cli/1.12.0` | aligned with the ported CLI baseline |
+| `userAgent` | `qianwen-cli/1.15.0` | aligned with the ported CLI baseline |
 
 Provider settings live under `providers.<route>` (route id `qwenai-cloud-cn`)
 and `webSearch`. The sidebar settings card edits `tokenPlanEndpoint` and
@@ -176,7 +188,7 @@ Layout:
 - `lib/host/api.js`, `auth.js`, `parse.js`, `session.js`, `errors.js`: usage
   protocol, device flow, parsing, and authorization state
 - `lib/host/routes.js`: same-origin routes under `/qwenplan-usage`
-  (`status`, `connect`, `cancel`, `sign-out`, and `provider/*`)
+  (`status`, `history`, `connect`, `cancel`, `sign-out`, and `provider/*`)
 - `lib/host/http.js`: shared JSON/origin/body route helpers
 - `lib/host/llm/`: provider adapter, config, endpoint options, built-in
   catalog, discovery, models.dev lookup, stream translation, Auto review fold,
@@ -184,6 +196,7 @@ Layout:
 - `lib/host/persist.js`, `websearch.js`: Auto review result persistence and
   subscription web search
 - `src/client/index.js`: client module-loader entry
+- `lib/host/history.js`, `lib/shared/usage-metrics.js`, `src/client/dashboard.js`, `dashboard.css`, `analytics.js`: personal telemetry, aggregation and charts
 - `src/client/usage.js`: sidebar panel, usage page, composer ring, settings tab
 - `src/client/provider.js`: endpoint rows, latency test, model picker with
   naming/brand rules and saved preview, Settings → Models key card, and
@@ -206,7 +219,7 @@ provider implementation from MIT `dsh-plugin-qwenai-cloud-cn`; see
 ## 中文
 
 DeepSeek Harness（DSH）插件，合并千问 Token Plan 额度与千问 AI 云（国内）
-Token Plan 供应商：侧边栏额度面板与设备码授权、输入框额度环、`qwenai-cloud-cn`
+Token Plan 供应商：侧边栏用量面板与设备码授权、输入框额度环、`qwenai-cloud-cn`
 模型路由及模型/端点选择、逐模型 Auto review 检测，以及订阅联网搜索。
 
 合并版供应商面向 DSH 0.3.0 RC（`>=0.3.0-rc.1 <0.3.1-0`）；仍使用 DSH 0.2 的
@@ -235,8 +248,12 @@ dsh plugin add dsh-qwenplan-usage
 
 ### 功能
 
-- **侧边栏用量面板**：套餐卡（周期、剩余天数、续费方式）、腰圆用量环、已用/剩余/总额度、
-  重置/到期时间、加油包列表，以及未连接/加载中/失败等状态。
+- **套餐概览**并排显示剩余 Credits 和本期 Token，用两条进度条对照额度使用和
+  套餐时间。剩余日均可用量按剩余 Credits 和到期前的实际时长折算，不含加油包。
+- **用量趋势**默认显示北京时间近 7 天，可切换今日、近 14 天或当前月度套餐周期。
+  点日期查看小时分布，再点小时查看分钟分布。图表可切换总量、输入、输出和有记录的
+  图片、视频、字符、工具等指标。展开明细可看精确数值与缓存输入。当前时段可能延迟，
+  缺失值显示为 —，部分时段的合计标为 ≥。Credits 和 Token 分别统计。
 - **输入框额度环**：剩余额度一眼可见；点开浮窗显示套餐、剩余、重置、加油包、刷新，
   点击切到完整用量页。
 - **设备码授权**：宿主只打印一条 `account.qianwenai.com` 链接，在任意手机或浏览器
@@ -273,6 +290,7 @@ dsh plugin add dsh-qwenplan-usage
 device flow      https://t.qianwenai.com/cli/device/{code,token}
 派生访问令牌     POST https://cli.qianwenai.com/data/v2/api.json  (GenerateCLIAccessToken)
 额度/套餐/配额    POST https://cs-data.qianwenai.com/cli/api.json  (BroadScopeAspnGateway)
+个人消耗历史      POST https://cli.qianwenai.com/data/v2/api.json  (BroadScopeAspnGateway)
 加油包           POST https://cli.qianwenai.com/data/v2/api.json  (DescribeFrInstances)
 ```
 
@@ -281,6 +299,9 @@ device flow      https://t.qianwenai.com/cli/device/{code,token}
 `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`（北京）。
 两个主机共用同一个 `QWENCLOUD_TOKEN_PLAN_API_KEY`，不会自动跟随其他主机凭证；
 每个端点行可测速；自定义端点目前仅支持配置方式。
+
+用量页打开时才查询个人 Token Plan 历史。宿主按 v1.15.0 协议取数，每次最多查询
+14 天，跨段合并本期数据，首日从套餐生效分钟开始计算。下载 OSS 文件时不携带账号令牌。
 
 额度协议逻辑移植自官方
 [`@qianwenai/qianwen-cli`](https://github.com/QianWen-AI/qianwen-cli) v1.12.0
@@ -301,7 +322,7 @@ device flow      https://t.qianwenai.com/cli/device/{code,token}
 | `cacheMs` | `60000` | 额度缓存 |
 | `pollMs` | `15000` | 就绪态轮询间隔 |
 | `timeoutMs` | `20000` | 单次上游超时 |
-| `userAgent` | `qwen-cli/1.12.0` | 与移植基线对齐 |
+| `userAgent` | `qianwen-cli/1.15.0` | 与移植基线对齐 |
 
 供应商配置位于 `providers.<route>`（路由 ID `qwenai-cloud-cn`）和 `webSearch`。
 侧栏设置卡片编辑 `tokenPlanEndpoint` 与 `visibleModels`；显式配置的自定义
@@ -349,13 +370,14 @@ npm run check         # 对宿主与客户端产物运行 node --check
 - `lib/index.js`：宿主入口（Config 与服务接线）
 - `lib/host/api.js`、`auth.js`、`parse.js`、`session.js`、`errors.js`：额度协议、
   device flow、解析与授权状态机
-- `lib/host/routes.js`：`/qwenplan-usage` 下的同源路由（`status`、`connect`、
+- `lib/host/routes.js`：`/qwenplan-usage` 下的同源路由（`status`、`history`、`connect`、
   `cancel`、`sign-out` 及 `provider/*`）
 - `lib/host/http.js`：JSON / 同源 / 请求体路由工具
 - `lib/host/llm/`：供应商适配器、配置、端点选项、内置模型表、模型发现、
   models.dev 查询、流转换、Auto review 折叠与探测
 - `lib/host/persist.js`、`websearch.js`：Auto review 结果持久化与订阅联网搜索
 - `src/client/index.js`：客户端模块加载入口
+- `lib/host/history.js`、`lib/shared/usage-metrics.js`、`src/client/dashboard.js`、`dashboard.css`、`analytics.js`：历史查询、统计和可视化
 - `src/client/usage.js`：侧边栏面板、用量页、额度环与设置标签页
 - `src/client/provider.js`：端点行、测速、带命名/品牌规则与已保存预览的模型选择器、设置→模型密钥卡片与输入框样式
 - `lib/shared/qwen-model-names.js`：宿主适配器与客户端界面共用的 ID 命名推荐与覆盖 diff 纯函数

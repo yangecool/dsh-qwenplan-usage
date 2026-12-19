@@ -6,6 +6,9 @@
  * routes, so the account token never enters the browser.
  */
 import { createIcon } from "./icons.js";
+import { beijingTime } from "./analytics.js";
+import { createDashboard } from "./dashboard.js";
+import dashboardCss from "./dashboard.css";
 
 export function createUsageModule({ react, reactDom, attachProviderUi, ProviderSettings, ProviderKeyCard }) {
 
@@ -16,6 +19,7 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 	const BASE = "/qwenplan-usage";
 	const E = react.createElement;
 	const Icon = createIcon(react);
+	const Dashboard = createDashboard({ react, Icon, getJson, fill, usageRatio, formatPlanLevel });
 
 	const zh = {
 		"nav": "千问 Token Plan",
@@ -56,16 +60,10 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"section.plan": "套餐",
 		"section.usage": "用量",
 		"section.boosters": "加油包",
-		"section.about": "额度与授权",
+		"section.about": "统计说明",
 		"plan.daysLeft": "剩余 {{days}} 天",
-		"plan.period": "{{start}} 至 {{end}}",
-		"plan.periodLabel": "套餐周期",
-		"plan.remainingLabel": "剩余时间",
-		"plan.renewLabel": "续费方式",
-		"plan.daysUnit": "天",
 		"plan.autoRenew": "自动续费",
 		"plan.manualRenew": "手动续费",
-		"plan.status": "状态",
 		"usage.monthly": "本月用量",
 		"usage.weekly": "本周用量",
 		"usage.fiveHour": "近 5 小时用量",
@@ -75,16 +73,60 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"usage.expireAt": "{{time}}到期",
 		"usage.noWindow": "上游没有返回用量窗口，请稍后刷新。",
 		"usage.used": "已用额度",
-		"usage.remainingLabel": "剩余额度",
-		"usage.totalLabel": "总额度",
-		"usage.unit": "单位 · Credits",
-		"usage.gaugeAria": "{{label}}已用额度",
-		"usage.gaugeValue": "已用约 {{percent}}%",
+		"credit.balance": "剩余 Credits",
+		"credit.progress": "套餐进度",
+		"credit.elapsed": "周期已过",
+		"credit.budget": "剩余日均可用",
+		"credit.budgetHint": "剩余额度按到期前的实际时长均摊，不含加油包。",
+		"history.locale": "zh",
+		"history.title": "用量趋势",
+		"history.choose": "选择图表指标",
+		"history.period": "统计范围",
+		"history.time": "时间",
+		"history.range1": "今日",
+		"history.range7": "近 7 天",
+		"history.range14": "近 14 天",
+		"history.back": "返回",
+		"history.total": "总 Token",
+		"history.input": "输入 Token",
+		"history.partial": "≥ 表示仅部分时段有记录，显示已上报的合计。",
+		"history.cached": "已缓存输入",
+		"history.output": "输出 Token",
+		"history.peak": "峰值",
+		"history.days": "每日明细",
+		"history.hours": "每小时明细",
+		"history.drill": "点击柱形查看小时分布",
+		"history.failed": "暂时无法读取个人 Token Plan 消耗记录。",
+		"history.stale": "更新失败，保留上次的消耗记录。",
+		"history.empty": "这个时段还没有 Token 消耗记录。",
+		"credit.tokens": "本期 Token",
+		"history.rangecycle": "本期",
+		"history.minutes": "分钟明细",
+		"history.drillMinute": "点击柱形查看分钟分布",
+		"history.average": "日均",
+		"history.hourAvg": "每小时平均",
+		"history.minuteAvg": "每分钟平均",
+		"history.activeHours": "活跃小时数",
+		"history.activeMinutes": "活跃分钟数",
+		"history.today": "今日",
+		"history.image_tokens": "图片 Token",
+		"history.video_tokens": "视频 Token",
+		"history.audio_tokens": "音频 Token",
+		"history.duration": "时长（秒）",
+		"history.characters": "字符数",
+		"history.output_image_count": "生成图片",
+		"history.image_count": "图片数",
+		"history.audio_count": "音频数",
+		"history.video_count": "视频数",
+		"history.web_search_count": "联网搜索",
+		"history.tool_count": "工具调用",
+		"history.reasoning_tokens": "推理 Token",
+		"history.cache_creation_input_tokens": "缓存写入",
+		"about.text": "Token 按北京时间统计，当前时段的数据可能延迟。本期从套餐生效的分钟开始统计。Credits 按套餐额度计算。",
 		"boosters.empty": "没有有效的加油包。",
 		"boosters.one": "{{name}}：剩余 {{left}} / {{total}}，{{time}}到期",
 		"boosters.plain": "剩余 {{left}} / {{total}}{{expiry}}",
 		"boosters.expiry": "{{time}}到期",
-		"about.text": "套餐用量、剩余 Credits 和加油包信息来自千问 Token Plan 网关。账号通过官方 CLI 的设备授权流程连接，插件不读取浏览器 Cookie，也不安装 CLI。",
 		"soon": "{{n}} 分钟后",
 		"hours": "{{n}} 小时后",
 		"days": "{{n}} 天后",
@@ -139,16 +181,10 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"section.plan": "Plan",
 		"section.usage": "Usage",
 		"section.boosters": "Boosters",
-		"section.about": "Quota & authorization",
+		"section.about": "About these numbers",
 		"plan.daysLeft": "{{days}} days left",
-		"plan.period": "{{start}} – {{end}}",
-		"plan.periodLabel": "Plan period",
-		"plan.remainingLabel": "Time left",
-		"plan.renewLabel": "Renewal",
-		"plan.daysUnit": "days",
 		"plan.autoRenew": "Auto-renew",
 		"plan.manualRenew": "Manual renewal",
-		"plan.status": "Status",
 		"usage.monthly": "This month",
 		"usage.weekly": "This week",
 		"usage.fiveHour": "Last 5 hours",
@@ -158,16 +194,60 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"usage.expireAt": "expires {{time}}",
 		"usage.noWindow": "The upstream returned no usage window; refresh later.",
 		"usage.used": "Used",
-		"usage.remainingLabel": "Remaining",
-		"usage.totalLabel": "Total",
-		"usage.unit": "Unit · Credits",
-		"usage.gaugeAria": "{{label}} used",
-		"usage.gaugeValue": "About {{percent}}% used",
+		"credit.balance": "Credits left",
+		"credit.progress": "Plan progress",
+		"credit.elapsed": "Time elapsed",
+		"credit.budget": "Daily budget",
+		"credit.budgetHint": "Remaining plan credits divided by the exact time left in days, excluding boosters.",
+		"history.locale": "en",
+		"history.title": "Usage trends",
+		"history.choose": "Chart metric",
+		"history.period": "Time range",
+		"history.time": "Time",
+		"history.range1": "Today",
+		"history.range7": "7 days",
+		"history.range14": "14 days",
+		"history.back": "Back",
+		"history.total": "Total tokens",
+		"history.input": "Input tokens",
+		"history.partial": "≥ indicates a subtotal for intervals with reported data.",
+		"history.cached": "Cached input",
+		"history.output": "Output tokens",
+		"history.peak": "Peak",
+		"history.days": "Daily details",
+		"history.hours": "Hourly details",
+		"history.drill": "Select a bar to explore by hour",
+		"history.failed": "Personal Token Plan history is unavailable.",
+		"history.stale": "Refresh failed. Showing the last available history.",
+		"history.empty": "No token history for this period.",
+		"credit.tokens": "Plan tokens",
+		"history.rangecycle": "This plan",
+		"history.minutes": "Minute details",
+		"history.drillMinute": "Select a bar for minutes",
+		"history.average": "Daily average",
+		"history.hourAvg": "Hourly average",
+		"history.minuteAvg": "Minute average",
+		"history.activeHours": "Active hours",
+		"history.activeMinutes": "Active minutes",
+		"history.today": "Today so far",
+		"history.image_tokens": "Image tokens",
+		"history.video_tokens": "Video tokens",
+		"history.audio_tokens": "Audio tokens",
+		"history.duration": "Duration (s)",
+		"history.characters": "Characters",
+		"history.output_image_count": "Images generated",
+		"history.image_count": "Images",
+		"history.audio_count": "Audio clips",
+		"history.video_count": "Videos",
+		"history.web_search_count": "Web searches",
+		"history.tool_count": "Tool calls",
+		"history.reasoning_tokens": "Reasoning tokens",
+		"history.cache_creation_input_tokens": "Cache writes",
+		"about.text": "Usage uses UTC+8 and may lag. Plan tokens start at the activation minute. Credits come from the plan quota.",
 		"boosters.empty": "No valid booster packs.",
 		"boosters.one": "{{name}}: {{left}} / {{total}} left, expires {{time}}",
 		"boosters.plain": "{{left}} / {{total}} left{{expiry}}",
 		"boosters.expiry": "expires {{time}}",
-		"about.text": "Quota, remaining Credits, and booster packs come from the Qwen Token Plan gateway. The account is connected through the official CLI device authorization flow; this plugin never reads browser cookies and installs no CLI.",
 		"soon": "in {{n}}m",
 		"hours": "in {{n}}h",
 		"days": "in {{n}}d",
@@ -192,9 +272,9 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
   --qpu-border:#e2e5f0;--qpu-hair:#ebedf5;--qpu-accent:#514cdd;--qpu-accent-ink:#4843d3;
   --qpu-plan:#eeeeff;--qpu-plan-edge:#d5d5ff;--qpu-chosen:#f5f5ff;--qpu-chosen-edge:#c8c9fd;
   --qpu-edge-hover:#9b9eef;--qpu-accent-hover:#403bc1;--qpu-subtle:#f3f5fa;--qpu-tag:#ededff;
-  --qpu-brand:#564de6;--qpu-brand2:#736cf7;--qpu-meter:#6660ee;--qpu-meter-track:#e8e9f8;
+  --qpu-brand:#564de6;--qpu-brand2:#736cf7;--qpu-meter:#6660ee;
   --qpu-positive:#147960;--qpu-green:#20a67c;--qpu-low:#747b92;--qpu-neutral:#a4aaba;
-  --qpu-stamp:#fff;--qpu-wave:#726bf5;--qpu-wave2:#504ce4;
+  --qpu-stamp:#fff;
   --qpu-faint:#f0f1f8;--qpu-disabled:#797f97;--qpu-focus:#685ef0;
   --qpu-warning:#b45309;--qpu-error:#c14a50;
   --qpu-outer:0 2px 5px #22276103,0 1px 1px #23256302;
@@ -206,14 +286,15 @@ body[data-ds-dark-theme] .qpu-page,body[data-ds-dark-theme] .qpu-key-card,body[d
   --qpu-border:#33364b;--qpu-hair:#2b2f42;--qpu-accent:#a8a3ff;--qpu-accent-ink:#bbb7ff;
   --qpu-plan:#2b2c56;--qpu-plan-edge:#464778;--qpu-chosen:#272946;--qpu-chosen-edge:#515687;
   --qpu-edge-hover:#8e8bda;--qpu-accent-hover:#dbdaff;--qpu-subtle:#272a3a;--qpu-tag:#34365c;
-  --qpu-brand:#9992ff;--qpu-brand2:#c0bcff;--qpu-meter:#9d97ff;--qpu-meter-track:#36384f;
+  --qpu-brand:#9992ff;--qpu-brand2:#c0bcff;--qpu-meter:#9d97ff;
   --qpu-positive:#78d6b7;--qpu-green:#4dc99f;--qpu-low:#a2a7be;--qpu-neutral:#797f9c;
-  --qpu-stamp:#42437e;--qpu-wave:#adaaff;--qpu-wave2:#9388ff;
+  --qpu-stamp:#42437e;
   --qpu-faint:#282b3b;--qpu-disabled:#9296ad;--qpu-focus:#b6affe;
   --qpu-warning:#f0b35c;--qpu-error:#ff8a93;
   --qpu-outer:none;
 }
 .qpu-page{display:block;height:100%;min-height:0;overflow-x:hidden;overflow-y:auto;background:var(--qpu-bg);color:var(--qpu-ink);font:14px/1.5 "Inter","Segoe UI Variable Text","Segoe UI","Noto Sans SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;box-sizing:border-box}
+.qpu-page{container:qpu-page / inline-size}
 .qpu-page *,.qpu-key-card,.qpu-key-card *{box-sizing:border-box}
 .qpu-page h1,.qpu-page h2,.qpu-page p,.qpu-page dl,.qpu-page dd,.qpu-page dt,.qpu-key-card h2,.qpu-key-card p{margin:0}
 .qpu-page :where(button,input),.qpu-key-card :where(button,input){font:inherit;color:inherit;letter-spacing:inherit}
@@ -247,40 +328,9 @@ body[data-ds-dark-theme] .qpu-page,body[data-ds-dark-theme] .qpu-key-card,body[d
 .qpu-card{background:var(--qpu-surface);box-shadow:var(--qpu-outer);border:1px solid var(--qpu-border);border-radius:var(--qpu-r)}
 .qpu-card+.qpu-card{margin-top:20px}
 .qpu-row{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.qpu-plan{position:relative;overflow:hidden;background:var(--qpu-plan);border-color:var(--qpu-plan-edge);padding:32px 38px 35px;isolation:isolate;box-shadow:none}
-.qpu-plan h1{font-size:28px;font-weight:650;line-height:1.25;letter-spacing:-.8px;display:flex;gap:11px;align-items:center;flex-wrap:wrap}
-.qpu-pro{background:var(--qpu-stamp);color:var(--qpu-accent-ink);font-weight:650;font-size:14px;line-height:25px;letter-spacing:.05px;padding:0 12px;border-radius:999px;margin-top:3px}
-.qpu-plan dl{display:flex;align-items:center;gap:0;margin-top:30px}
-.qpu-plan dl>div{padding:0 38px;position:relative;min-width:0}
-.qpu-plan dl>div:first-child{padding-left:0}
-.qpu-plan dl>div+div:before{content:"";position:absolute;width:1px;left:0;top:6px;bottom:4px;background:color-mix(in srgb,var(--qpu-accent) 17%,transparent)}
-.qpu-plan dt{font-size:13px;color:color-mix(in srgb,var(--qpu-text) 74%,var(--qpu-accent) 26%);line-height:20px}
-.qpu-plan dd{font-size:16px;font-weight:550;margin-top:5px;line-height:24px}
-.qpu-plan dd.qpu-date{font-size:17px;letter-spacing:.15px}
-.qpu-date i{color:var(--qpu-muted);margin:0 6px;font-size:14px;font-style:normal;font-weight:400}
-.qpu-days{font-size:20px;letter-spacing:-.35px;margin-right:4px}
-.qpu-plan-art{width:45%;height:100%;top:0;right:0;position:absolute;pointer-events:none;z-index:-1}
-.qpu-usage-card{padding:29px 37px 35px}
 .qpu-title{display:flex;align-items:center;gap:10px}
 .qpu-title .qpu-icon:first-child{width:20px;height:20px;color:var(--qpu-accent)}
 .qpu-section-name{font-size:18px;line-height:26px;font-weight:620;letter-spacing:-.25px}
-.qpu-unit{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--qpu-muted)}
-.qpu-usage-data{display:grid;grid-template-columns:1.3fr 1fr 1fr .83fr;align-items:center;gap:30px;margin-top:29px}
-.qpu-gauge{position:relative;display:grid;place-items:center;width:178px;height:94px;color:var(--qpu-ink)}
-.qpu-gauge svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:7;stroke-linecap:round}
-.qpu-gauge-track{stroke:var(--qpu-meter-track)}
-.qpu-gauge-arc{stroke:var(--qpu-meter);transition:stroke-dasharray .4s ease}
-.qpu-gauge.is-warning .qpu-gauge-arc{stroke:var(--qpu-warning)}
-.qpu-gauge.is-critical .qpu-gauge-arc{stroke:var(--qpu-error)}
-.qpu-gauge span{font-size:37px;font-weight:640;letter-spacing:-1.5px;line-height:1;display:inline-flex;align-items:baseline;gap:2px}
-.qpu-gauge small{font-size:22px;font-weight:580;letter-spacing:-.35px}
-.qpu-measure{position:relative}
-.qpu-measure+.qpu-measure:before{content:"";width:1px;position:absolute;background:var(--qpu-border);left:-37%;height:43px;top:50%;transform:translateY(-50%)}
-.qpu-measure:last-child:before{left:-46%}
-.qpu-measure dt{font-size:14px;display:flex;align-items:center;gap:8px;color:var(--qpu-muted)}
-.qpu-measure dd{font-size:33px;font-weight:590;letter-spacing:-.75px;line-height:1.28;margin-top:6px;display:flex;align-items:baseline;gap:2px}
-.qpu-measure dd small{font-size:23px;font-weight:510}
-.qpu-balance dd{color:var(--qpu-accent-ink)}
 .qpu-about{display:flex;align-items:flex-start;gap:12px;margin:28px 4px 0;color:var(--qpu-muted);font-size:13px;line-height:1.85}
 .qpu-about .qpu-icon{margin-top:2px;width:19px;height:19px}
 .qpu-about h2{font-size:14px;font-weight:550;color:var(--qpu-text);line-height:23px;letter-spacing:0;margin-bottom:3px}
@@ -300,6 +350,7 @@ body[data-ds-dark-theme] .qpu-page,body[data-ds-dark-theme] .qpu-key-card,body[d
 .qpu-action.qpu-primary:hover:not(:disabled){border-color:var(--qpu-accent-hover);color:var(--qpu-surface);outline:1px solid var(--qpu-accent-hover)}
 .qpu-action.qpu-primary:disabled{opacity:1;color:var(--qpu-disabled);background:var(--qpu-faint);outline:none}
 .qpu-option-wrap{margin-top:19px;display:grid;gap:9px}
+.qpu-option-wrap[aria-busy=true]{opacity:.6;pointer-events:none}
 .qpu-option{display:flex;align-items:center;min-height:62px;border:1px solid var(--qpu-border);border-radius:12px;padding:9px 16px;gap:14px;background:var(--qpu-surface)}
 .qpu-option.is-selected{border-color:var(--qpu-chosen-edge);background:var(--qpu-chosen)}
 .qpu-option.is-selected .qpu-endpoint-name{color:var(--qpu-accent-ink)}
@@ -338,7 +389,7 @@ body[data-ds-dark-theme] .qpu-page,body[data-ds-dark-theme] .qpu-key-card,body[d
 .qpu-fold:hover{color:var(--qpu-accent-ink)}
 .qpu-fold .qpu-arrow{width:16px;height:16px;color:var(--qpu-muted);transition:transform var(--qpu-speed)}
 .qpu-fold[aria-expanded=false] .qpu-arrow{transform:rotate(-90deg)}
-.qpu-count{border-radius:999px;font-size:12.5px;line-height:24px;color:var(--qpu-accent-ink);background:var(--qpu-plan);font-weight:550;padding:0 10px;white-space:nowrap}
+.qpu-count{display:inline-flex;align-items:center;gap:6px;border-radius:999px;font-size:12.5px;line-height:24px;color:var(--qpu-accent-ink);background:var(--qpu-plan);font-weight:550;padding:0 10px;white-space:nowrap}
 .qpu-choice-tools{display:flex;align-items:center;gap:18px}
 .qpu-search{height:35px;display:flex;align-items:center;gap:8px;min-width:110px;width:204px;padding:0 11px;border-radius:10px;border:1px solid var(--qpu-border);color:var(--qpu-muted);background:var(--qpu-surface)}
 .qpu-search:focus-within,.qpu-search:hover{border-color:var(--qpu-edge-hover)}
@@ -351,7 +402,14 @@ body[data-ds-dark-theme] .qpu-page,body[data-ds-dark-theme] .qpu-key-card,body[d
 .qpu-switch input:checked{background:var(--qpu-accent)}
 .qpu-switch input:checked+.qpu-switch-knob{transform:translateX(12px)}
 .qpu-switch input:disabled{opacity:.55}
-.qpu-scroll{max-height:482px;overflow:auto;overscroll-behavior:auto;border-radius:4px}
+.qpu-scroll{--qpu-list-height:482px;max-height:var(--qpu-list-height);overflow:auto;overscroll-behavior:auto;border-radius:4px}
+.qpu-scroll.is-loading{height:var(--qpu-list-height);overflow:hidden}
+.qpu-model-placeholder{display:flex;align-items:center;gap:12px;min-height:62px;padding:0 14px}
+.qpu-model-placeholder:before,.qpu-model-placeholder:after{content:"";background:var(--qpu-faint);border-radius:5px}
+.qpu-model-placeholder:before{width:17px;height:17px}
+.qpu-model-placeholder:after{height:10px;width:32%;margin-bottom:18px;box-shadow:0 18px 0 var(--qpu-subtle)}
+.qpu-model-placeholder:nth-child(3n):after{width:41%}
+.qpu-model-placeholder:nth-child(3n+1):after{width:24%}
 .qpu-scroll::-webkit-scrollbar{width:5px}
 .qpu-scroll::-webkit-scrollbar-thumb{border-radius:6px;background:var(--qpu-border)}
 .qpu-scroll::-webkit-scrollbar-track{background:transparent}
@@ -379,11 +437,16 @@ body[data-ds-dark-theme] .qpu-page,body[data-ds-dark-theme] .qpu-key-card,body[d
 .qpu-footer .qpu-control{color:var(--qpu-text);min-height:32px}
 .qpu-footer .qpu-control:hover:not(:disabled){color:var(--qpu-accent-ink)}
 .qpu-footer .qpu-control:disabled{opacity:.55}
+.qpu-refresh-label{display:grid}
+.qpu-refresh-label>span{grid-area:1/1}
+.qpu-refresh-label>[aria-hidden=true]{visibility:hidden}
 .qpu-footer .qpu-action{height:36px;min-width:94px}
 .qpu-footer-end{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0;flex-wrap:wrap}
 .qpu-picker-note{font-size:12px;color:var(--qpu-muted);overflow-wrap:anywhere}
 .qpu-picker-state{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px;border:1px dashed var(--qpu-border);border-radius:12px;background:var(--qpu-surface);font-size:13px;line-height:20px}
 .qpu-picker-state-copy{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.qpu-models>.qpu-picker-state{margin-bottom:25px}
+.qpu-section>.qpu-picker-state{margin-top:19px}
 .qpu-picker-state-title{font-size:13px;line-height:20px}
 .qpu-picker-state-title.is-error{color:var(--qpu-error)}
 .qpu-picker-state-detail{font-size:12px;line-height:18px;color:var(--qpu-muted)}
@@ -467,7 +530,7 @@ body[data-ds-dark-theme] .qpu-ring-label{color:#f1f2ff}
 @media (prefers-reduced-motion:reduce){
   .qpu-page *,.qpu-key-card *{transition:none!important}
   .qpu-spinner,.qpu-picker-spinner{animation-duration:2.4s}
-  .qpu-gauge-arc,.qpu-ring-arc{transition:none}
+  .qpu-ring-arc{transition:none}
 }
 .qpu-pop{position:fixed;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;inline-size:min(300px,calc(100dvw - 16px));max-block-size:min(65dvh,420px);overflow:auto;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);box-shadow:0 12px 32px rgba(0,0,0,.18)}
 @media (max-width:560px),(pointer:coarse){
@@ -485,21 +548,17 @@ body[data-ds-dark-theme] .qpu-ring-label{color:#f1f2ff}
 .qpu-pop-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .qpu-pop-close{min-inline-size:32px;min-block-size:32px}
 .qpu-page :is(.qpu-button,.qpu-ghost,.qpu-input,.qpu-test),.qpu-pop :is(.qpu-pop-close,.qpu-ghost,.qpu-button),.qpu-ring-button{transition:color var(--qpu-speed,150ms ease-out),border-color var(--qpu-speed,150ms ease-out),background-color var(--qpu-speed,150ms ease-out)}
-@media(max-width:1080px){
+@container qpu-page (max-width:1080px){
   .qpu-wrap{width:calc(100% - 56px)}
   .qpu-mast-inner{grid-template-columns:auto 1fr auto;gap:32px}
   .qpu-tabs{justify-self:start}
-  .qpu-plan-art{width:34%}
-  .qpu-plan dl>div{padding:0 24px}
   .qpu-model{gap:8px}
   .qpu-model-grid{column-gap:8px}
   .qpu-model-main{gap:9px}
   .qpu-review{font-size:11.5px}
   .qpu-model .qpu-test{font-size:12px}
-  .qpu-usage-data{grid-template-columns:1.35fr 1fr 1fr .85fr;gap:18px}
-  .qpu-measure+.qpu-measure:before{left:-29%}
 }
-@media(max-width:940px){
+@container qpu-page (max-width:940px){
   .qpu-wrap{width:calc(100% - 40px)}
   .qpu-mast-inner{gap:18px}
   .qpu-tools{gap:14px}
@@ -509,33 +568,16 @@ body[data-ds-dark-theme] .qpu-ring-label{color:#f1f2ff}
   .qpu-model{gap:16px}
   .qpu-model .qpu-review,.qpu-model .qpu-test{font-size:13px}
   .qpu-option-main{grid-template-columns:17px 120px 1fr}
-  .qpu-plan{padding:27px}
-  .qpu-plan dl>div{padding:0 20px}
-  .qpu-plan dl>div:last-child{padding-right:0}
-  .qpu-plan-art{right:-2%;width:34%}
   .qpu-endpoint-address{font-size:12px}
   .qpu-usage-card{padding:27px}
-  .qpu-measure dd{font-size:28px}
-  .qpu-gauge{width:145px;height:77px}
-  .qpu-gauge span{font-size:30px}
 }
-@media(max-width:790px){
+@container qpu-page (max-width:790px){
   .qpu-mast-inner{grid-template-columns:1fr auto;gap:16px;padding:18px 0}
   .qpu-brand{font-size:19px}
   .qpu-brand svg{width:30px;height:30px}
   .qpu-tabs{grid-area:2/1/3/3;justify-self:stretch}
   .qpu-tab{flex:1}
   .qpu-main{padding:20px 0 28px}
-  .qpu-plan-art{right:-3%;width:51%;opacity:.78;mask-image:linear-gradient(to right,transparent,#000 35%)}
-  .qpu-plan dl{display:grid;grid-template-columns:auto auto;justify-content:start;gap:20px 25px;margin-top:22px}
-  .qpu-plan dl>div{padding:0}
-  .qpu-plan dl>div+div:before{display:none}
-  .qpu-plan dl>div:first-child{grid-column:1/-1}
-  .qpu-usage-data{grid-template-columns:1fr 1fr 1fr;gap:20px}
-  .qpu-gauge{grid-column:1/-1;justify-self:center}
-  .qpu-measure{text-align:center}
-  .qpu-measure dd,.qpu-measure dt{justify-content:center}
-  .qpu-measure+.qpu-measure:before{left:-10px}
   .qpu-section-head{align-items:stretch;flex-direction:column;gap:13px}
   .qpu-section-head .qpu-actions{justify-content:flex-end}
   .qpu-choice-tools{justify-content:space-between}
@@ -546,7 +588,7 @@ body[data-ds-dark-theme] .qpu-ring-label{color:#f1f2ff}
   .qpu-search{flex:1}
   .qpu-footer .qpu-actions{gap:14px}
 }
-@media(max-width:560px){
+@container qpu-page (max-width:560px){
   .qpu-wrap{width:calc(100% - 28px)}
   .qpu-mast-inner{gap:14px 6px}
   .qpu-brand{font-size:17px;gap:6px}
@@ -557,14 +599,7 @@ body[data-ds-dark-theme] .qpu-ring-label{color:#f1f2ff}
   .qpu-status{gap:6px}
   .qpu-status:before{width:6px;height:6px}
   .qpu-card+.qpu-card{margin-top:16px}
-  .qpu-plan,.qpu-usage-card,.qpu-boosters{padding:22px}
-  .qpu-plan h1{font-size:23px}
-  .qpu-plan dd.qpu-date{font-size:15px}
-  .qpu-plan-art{width:51%;height:50%;top:0;right:-4%;mask-image:linear-gradient(to top right,transparent 24%,#000 66%)}
-  .qpu-measure dt{font-size:12px}
-  .qpu-measure dd{font-size:22px}
-  .qpu-measure dd small{font-size:17px}
-  .qpu-measure+.qpu-measure:before{height:31px}
+  .qpu-boosters{padding:22px}
   .qpu-about{margin:20px 2px 0}
   .qpu-section,.qpu-models{padding:20px 16px}
   .qpu-models{padding-bottom:0}
@@ -582,7 +617,9 @@ body[data-ds-dark-theme] .qpu-ring-label{color:#f1f2ff}
   .qpu-model .qpu-review{grid-column:1/2;grid-row:2;justify-self:start;margin-left:26px;font-size:11.5px}
   .qpu-model .qpu-test{grid-column:2;grid-row:1/3}
   .qpu-model-grid{gap:5px}
-  .qpu-scroll{max-height:443px}
+  .qpu-scroll{--qpu-list-height:443px}
+  .qpu-model-placeholder{min-height:83px}
+  .qpu-models>.qpu-picker-state{margin-bottom:20px}
   .qpu-footer{flex-wrap:wrap;gap:14px}
   .qpu-footer>.qpu-actions{width:100%;justify-content:space-between;gap:8px}
   .qpu-footer .qpu-vr{display:none}
@@ -594,7 +631,7 @@ body[data-ds-dark-theme] .qpu-ring-label{color:#f1f2ff}
   .qpu-footer>.qpu-actions{flex-wrap:wrap}
   .qpu-state-card{padding:22px}
 }
-@media(max-width:385px){
+@container qpu-page (max-width:385px){
   .qpu-tools{gap:6px}
   .qpu-tools .qpu-control{width:22px}
   .qpu-brand{font-size:15px}
@@ -604,12 +641,7 @@ body[data-ds-dark-theme] .qpu-ring-label{color:#f1f2ff}
   .qpu-count{font-size:11px;padding:0 7px}
   .qpu-title{gap:6px}
   .qpu-section-name,.qpu-state-title{font-size:16px}
-  .qpu-plan,.qpu-usage-card,.qpu-boosters{padding:18px}
-  .qpu-plan-art{width:43%;height:42%}
-  .qpu-usage-data{gap:18px 10px}
-  .qpu-measure+.qpu-measure:before{left:-5px}
-  .qpu-measure dd{font-size:20px}
-  .qpu-measure dd small{font-size:14px}
+  .qpu-boosters{padding:18px}
 }
 /* ── model discovery, naming, and brand rules ── */
 .qpu-choice-tools{gap:13px}
@@ -735,7 +767,7 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 .qpu-saved-row .qpu-identity code{white-space:normal}
 .qpu-saved-row .qpu-saved-name{font-weight:550;display:flex;gap:8px;align-items:center;white-space:normal;overflow-wrap:anywhere}
 .qpu-tip{position:fixed;z-index:2147483001;bottom:25px;left:50%;transform:translateX(-50%);max-width:90%;width:max-content;padding:12px 20px;font-size:13px;border-radius:12px;color:var(--qpu-surface);background:var(--qpu-ink);text-align:center;box-shadow:0 3px 16px #16183620;pointer-events:none}
-@media(max-width:1080px){
+@container qpu-page (max-width:1080px){
   .qpu-models-top{gap:10px}
   .qpu-choice-tools{gap:10px}
   .qpu-choice-tools .qpu-search{width:172px}
@@ -744,7 +776,7 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
   .qpu-model{gap:7px}
   .qpu-model .qpu-model-name .qpu-version{padding-inline:5px}
 }
-@media(max-width:940px){
+@container qpu-page (max-width:940px){
   .qpu-choice-tools .qpu-search{width:163px}
   .qpu-models-top .qpu-subtitle{max-width:322px}
   .qpu-model .qpu-model-name{font-size:14.5px}
@@ -753,7 +785,7 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
   .qpu-model .qpu-model-name{gap:6px}
   .qpu-footer .qpu-actions{gap:13px}
 }
-@media(max-width:820px){
+@container qpu-page (max-width:820px){
   .qpu-models-top{align-items:stretch;flex-direction:column;gap:13px}
   .qpu-models-top .qpu-subtitle{max-width:none}
   .qpu-choice-tools .qpu-search{width:auto;flex:1}
@@ -762,14 +794,14 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
   .qpu-footer .qpu-actions{gap:12px}
   .qpu-save-group{gap:14px}
 }
-@media(max-width:700px){
+@container qpu-page (max-width:700px){
   .qpu-footer .qpu-actions{width:100%;justify-content:space-between}
   .qpu-save-group{width:100%;justify-content:space-between}
   .qpu-save-group .qpu-action{margin-left:auto}
   .qpu-footer{padding:12px 0 14px;gap:9px}
   .qpu-choice-tools{flex-wrap:wrap}
 }
-@media(max-width:560px){
+@container qpu-page (max-width:560px){
   .qpu-brand-entry .qpu-brand-link{padding-block:10px}
   .qpu-brand-menu{top:calc(100% + 6px)}
   .qpu-choice-tools{display:grid;grid-template-columns:1fr auto;gap:10px}
@@ -789,6 +821,8 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
   .qpu-models-top .qpu-title{gap:7px}
   .qpu-models-top .qpu-fold{gap:7px}
   .qpu-models-top .qpu-subtitle{font-size:12px}
+}
+@media(max-width:560px){
   .qpu-confirm.qpu-model-dialog{padding:19px}
   .qpu-sample{padding:12px 9px 16px}
   .qpu-sample>span{margin-left:3px}
@@ -805,11 +839,11 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
   .qpu-review-line{gap:8px}
   .qpu-changed{font-size:11px}
 }
-@media(max-width:440px){
+@container qpu-page (max-width:440px){
   .qpu-model .qpu-model-name{font-size:13.5px;gap:4px}
   .qpu-model .qpu-new-label,.qpu-edit-name.is-new .qpu-icon{display:none}
   .qpu-edit-name.is-new{padding:0 1px}
-  .qpu-scroll{max-height:440px}
+  .qpu-scroll{--qpu-list-height:440px}
 }
 @media(max-width:380px){
   .qpu-edit-footer .qpu-actions{width:100%;justify-content:end}
@@ -834,7 +868,7 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 			tag.dataset.pluginCss = CSS_ID;
 			document.head.appendChild(tag);
 		}
-		tag.textContent = PAGE_CSS;
+		tag.textContent = PAGE_CSS + dashboardCss;
 		return () => {
 			tag.remove();
 		};
@@ -869,22 +903,6 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 	function formatCount(value) {
 		if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
 		return value >= 10000 ? String(Math.round(value / 100) / 10) + "k" : String(Math.round(value));
-	}
-
-	function amountParts(value) {
-		const text = formatCount(value);
-		if (text === undefined) return { main: "—", unit: "" };
-		const match = /^([\d.,]+)([a-zA-Z]*)$/.exec(text);
-		return match ? { main: match[1], unit: match[2] } : { main: text, unit: "" };
-	}
-
-	function formatTime(iso) {
-		if (typeof iso !== "string") return undefined;
-		const at = Date.parse(iso);
-		if (!Number.isFinite(at)) return undefined;
-		const date = new Date(at);
-		const pad = (n) => String(n).padStart(2, "0");
-		return date.getFullYear() + "." + pad(date.getMonth() + 1) + "." + pad(date.getDate());
 	}
 
 	function until(iso, t) {
@@ -1382,149 +1400,12 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 	}
 
 	// ── usage page ──
-	let artSeq = 0;
-
 	function AboutSection({ t }) {
 		return E("section", { className: "qpu-about" },
 			E(Icon, { name: "shield" }),
 			E("div", null,
 				E("h2", null, t("section.about")),
 				E("p", null, t("about.text"))));
-	}
-
-	function PlanCard({ usage, t }) {
-		const artRef = react.useRef(null);
-		if (artRef.current === null) artRef.current = "qpu-plan-art-" + (++artSeq);
-		const artId = artRef.current;
-		const rawLevel = usage && typeof usage.specCode === "string" && usage.specCode.trim() !== ""
-			? usage.specCode.trim()
-			: undefined;
-		const badge = rawLevel === undefined ? undefined : formatPlanLevel(rawLevel);
-		let planName = planTitleOf(usage, t("brand.product"));
-		if (rawLevel !== undefined) {
-			const separator = planName.lastIndexOf(" · ");
-			if (separator >= 0 && planName.slice(separator + 3).toLowerCase() === rawLevel.toLowerCase()) {
-				planName = planName.slice(0, separator);
-			}
-			if (planName.toLowerCase() === rawLevel.toLowerCase()) planName = badge;
-		}
-		const showBadge = badge !== undefined && planName !== badge;
-		const start = usage ? formatTime(usage.periodStart) : undefined;
-		const end = usage ? formatTime(usage.periodEnd) : undefined;
-		const days = usage && typeof usage.remainingDays === "number" && Number.isFinite(usage.remainingDays)
-			? String(usage.remainingDays)
-			: undefined;
-		const renew = usage && typeof usage.autoRenew === "boolean"
-			? (usage.autoRenew ? t("plan.autoRenew") : t("plan.manualRenew"))
-			: undefined;
-		const curves = [];
-		for (let index = 0; index < 32; index += 1) {
-			const u = index / 31;
-			curves.push(E("path", {
-				key: index,
-				d: "M -30 " + (205 + u * 115).toFixed(2)
-					+ " C 67 " + (293 - u * 133).toFixed(2) + ", 133 " + (-17 + u * 155).toFixed(2) + ", 250 " + (86 + u * 33).toFixed(2)
-					+ " S 387 " + (133 - u * 294).toFixed(2) + ", 516 " + (-10 + u * 48).toFixed(2)
-			}));
-		}
-		const period = start && end
-			? E(react.Fragment, null, start, E("i", null, "—"), end)
-			: (start || end || "—");
-		const daysValue = days === undefined
-			? "—"
-			: E(react.Fragment, null, E("span", { className: "qpu-days" }, days), t("plan.daysUnit"));
-		return E("section", { className: "qpu-card qpu-plan", "aria-label": t("section.plan") },
-			E("svg", {
-				className: "qpu-plan-art",
-				viewBox: "0 0 440 185",
-				preserveAspectRatio: "none",
-				"aria-hidden": "true"
-			},
-				E("defs", null,
-					E("linearGradient", { id: artId, x1: "0", x2: "1", y1: ".45", y2: ".42" },
-						E("stop", { stopColor: "var(--qpu-wave)", stopOpacity: ".04" }),
-						E("stop", { offset: ".3", stopColor: "var(--qpu-wave)", stopOpacity: ".55" }),
-						E("stop", { offset: ".75", stopColor: "var(--qpu-wave2)", stopOpacity: ".88" }),
-						E("stop", { offset: "1", stopColor: "var(--qpu-wave)", stopOpacity: ".5" }))),
-				E("g", { fill: "none", stroke: "url(#" + artId + ")", strokeWidth: ".88" }, ...curves)),
-			E("h1", null,
-				planName,
-				showBadge ? E("span", { className: "qpu-pro" }, badge) : null),
-			E("dl", null,
-				E("div", null,
-					E("dt", null, t("plan.periodLabel")),
-					E("dd", { className: "qpu-date" }, period)),
-				E("div", null,
-					E("dt", null, t("plan.remainingLabel")),
-					E("dd", null, daysValue)),
-				E("div", null,
-					E("dt", null, t("plan.renewLabel")),
-					E("dd", null, renew === undefined ? "—" : renew))));
-	}
-
-	function Measure({ label, parts, className = "" }) {
-		return E("dl", { className: "qpu-measure" + className },
-			E("dt", null, label),
-			E("dd", null,
-				E("span", null, parts.main),
-				parts.unit === "" ? null : E("small", null, parts.unit)));
-	}
-
-	function UsageCard({ usage, t }) {
-		const ratio = usageRatio(usage);
-		const percent = ratio === null ? null : Math.round(ratio * 100);
-		const warn = percent === null ? "" : percent >= 90 ? " is-critical" : percent >= 70 ? " is-warning" : "";
-		const label = usage.cycle === "weekly"
-			? t("usage.weekly")
-			: usage.cycle === "fiveHour"
-				? t("usage.fiveHour")
-				: t("usage.monthly");
-		const used = amountParts(usage.used);
-		const remaining = amountParts(usage.remaining);
-		const total = amountParts(usage.total);
-		const reset = until(usage.resetAt, t);
-		const resetText = reset
-			? fill(usage.autoRenew === false ? t("usage.expireAt") : t("usage.resetAt"), { time: reset })
-			: undefined;
-		const gaugePath = "M89 4 H131 A43 43 0 0 1 131 90 H47 A43 43 0 0 1 47 4 Z";
-		const headline = E("div", { className: "qpu-row" },
-			E("h2", { className: "qpu-title" },
-				E(Icon, { name: "bars" }),
-				E("span", { className: "qpu-section-name" }, label)),
-			E("span", { className: "qpu-unit" },
-				E("span", null, resetText === undefined ? t("usage.unit") : t("usage.unit") + " · " + resetText)));
-		if (ratio === null || percent === null) {
-			return E("section", { className: "qpu-card qpu-usage-card" },
-				headline,
-				E("p", { className: "qpu-notice", style: { marginTop: "16px" } }, t("usage.noWindow")));
-		}
-		const raw = Math.max(0, Math.min(1, ratio)) * 100;
-		const usedNow = typeof usage.used === "number" && Number.isFinite(usage.used) ? String(usage.used) : String(percent);
-		const max = typeof usage.total === "number" && Number.isFinite(usage.total) ? String(usage.total) : "100";
-		return E("section", { className: "qpu-card qpu-usage-card" },
-			headline,
-			E("div", { className: "qpu-usage-data" },
-				E("div", {
-					className: "qpu-gauge" + warn,
-					role: "meter",
-					"aria-label": fill(t("usage.gaugeAria"), { label }),
-					"aria-valuemin": "0",
-					"aria-valuemax": max,
-					"aria-valuenow": usedNow,
-					"aria-valuetext": fill(t("usage.gaugeValue"), { percent })
-				},
-					E("svg", { viewBox: "0 0 178 94", "aria-hidden": "true" },
-						E("path", { className: "qpu-gauge-track", d: gaugePath }),
-						E("path", {
-							className: "qpu-gauge-arc",
-							d: gaugePath,
-							pathLength: 100,
-							strokeDasharray: raw.toFixed(2) + " " + (100 - raw).toFixed(2)
-						})),
-					E("span", null, String(percent), E("small", null, "%"))),
-				E(Measure, { label: t("usage.used"), parts: used }),
-				E(Measure, { label: t("usage.remainingLabel"), parts: remaining, className: " qpu-balance" }),
-				E(Measure, { label: t("usage.totalLabel"), parts: total })));
 	}
 
 	function BoostersCard({ addons, t }) {
@@ -1554,6 +1435,7 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 
 	function UsagePage(props) {
 		const [settings, setSettings] = react.useState(false);
+		const [refreshId, setRefreshId] = react.useState(0);
 		const t = props.t || ((key) => key);
 		const { snapshot: snap, failure: readFailure } = useStatus();
 		const [busy, setBusy] = react.useState(false);
@@ -1577,7 +1459,10 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 		const connect = withBusy(() => act("/connect"));
 		const cancel = withBusy(() => act("/cancel", false));
 		const signOut = withBusy(() => act("/sign-out"));
-		const refresh = withBusy(() => load(true));
+		const refresh = withBusy(() => {
+			setRefreshId(id => id + 1);
+			return load(true);
+		});
 		const copy = async () => {
 			const text = auth.verificationUrl || "";
 			let copiedNow = false;
@@ -1736,6 +1621,7 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 						E("button", {
 							type: "button", className: "qpu-action qpu-primary", disabled: busy, onClick: refresh
 						}, t("page.retry")))));
+				if (connected) children.push(E(Dashboard, { key: "history-" + (account || ""), t, refreshId, usage }));
 			} else if (usage && usage.subscribed === false) {
 				children.push(E("section", { key: "no-subscription", className: "qpu-card qpu-state-card" },
 					E("h2", { className: "qpu-state-title" },
@@ -1743,8 +1629,8 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 						t("page.noSubscriptionTitle")),
 					E("p", { className: "qpu-state-copy" }, t("page.noSubscription"))));
 			} else if (usage) {
-				children.push(E(PlanCard, { key: "plan", usage, t }));
-				children.push(E(UsageCard, { key: "usage", usage, t }));
+				const date = beijingTime(usage.fetchedAt ?? Date.now()).slice(0, 10);
+				children.push(E(Dashboard, { key: [account, usage.periodStart, date].join("|"), t, refreshId, usage }));
 				if (Array.isArray(usage.addons) && usage.addons.length > 0) {
 					children.push(E(BoostersCard, { key: "boosters", addons: usage.addons, t }));
 				}
@@ -1752,12 +1638,12 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 				children.push(E("section", { key: "no-data", className: "qpu-card qpu-state-card" },
 					E("p", { className: "qpu-notice" }, t("usage.noWindow"))));
 			}
-			children.push(E(AboutSection, { key: "about", t }));
+			if (connected && usage?.subscribed) children.push(E(AboutSection, { key: "about", t }));
 			body = children;
 		}
 
 		const mainChildren = Array.isArray(body) ? body : [body];
-		return E("div", { className: "qpu-page" },
+		return E("div", { className: settings ? "qpu-page" : "qpu-page qpu-usage-page" },
 			header,
 			E("main", { className: "qpu-wrap qpu-main" }, ...mainChildren));
 	}

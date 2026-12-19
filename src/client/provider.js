@@ -9,6 +9,7 @@
  */
 import { createIcon } from './icons.js';
 import QwenModelNames from '../../lib/shared/qwen-model-names.js';
+import { TOKEN_PLAN_ENDPOINTS } from '../../lib/host/llm/endpoints.js';
 
 const PACKAGE = 'dsh-qwenplan-usage';
 /** Settings namespace this plugin exposes; also the provider-card slot key. */
@@ -78,7 +79,7 @@ const DICT = {
     savedEndpoint: '端点已保存',
     failed: '保存失败',
     loadFailed: '读取模型列表失败',
-    loadingModels: '读取模型列表中…',
+    loadingModels: '加载中…',
     loadFailedHint: '请确认插件宿主已重载，且模型端点可以访问。',
     empty: '端点没有返回可选的对话模型。',
     emptyFilter: '当前条件下没有匹配的模型。',
@@ -221,7 +222,7 @@ const DICT = {
     savedEndpoint: 'Endpoint saved',
     failed: 'Save failed',
     loadFailed: 'Could not load the model list',
-    loadingModels: 'Loading model list…',
+    loadingModels: 'Loading…',
     loadFailedHint: 'Check that the plugin host was reloaded and the model endpoint is reachable.',
     empty: 'This endpoint returned no chat models.',
     emptyFilter: 'No models match the current filters.',
@@ -725,7 +726,7 @@ function EndpointRow({ option, active, locked, busy, test, onSelect, onTest }) {
       className: 'qpu-test',
       title: status === 'running' ? translate('endpointTesting') : translate('endpointTest'),
       'aria-label': `${translate('endpointTest')} ${title}`,
-      disabled: status === 'running',
+      disabled: busy || status === 'running',
       onClick: () => onTest(option),
     },
     status === 'running'
@@ -1266,7 +1267,7 @@ function SavedDialog(props) {
 }
 
 /** The provider-card picker. */
-function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remainingPercent = null }) {
+function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remainingPercent = null, waitForSettings }) {
   const [phase, setPhase] = React.useState('loading');
   const [error, setError] = React.useState('');
   const [expanded, setExpanded] = React.useState(true);
@@ -1411,12 +1412,14 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
 
   React.useEffect(() => {
     alive.current = true;
-    load(false);
+    // The endpoint determines both the picker key and its discovery storage.
+    // Wait for it before requesting the list, including after a tab switch.
+    if (!waitForSettings) load(false);
     return () => {
       alive.current = false;
       if (noteTimer.current !== undefined) window.clearTimeout(noteTimer.current);
     };
-  }, [load]);
+  }, [load, waitForSettings]);
 
   React.useEffect(() => {
     if (!brandMenuOpen) return undefined;
@@ -1637,12 +1640,8 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
     }
   }, [currentBrand, brandRules, models]);
 
-  if (phase === 'loading' && models.length === 0) {
-    return React.createElement('div', { className: 'qpu-picker-state' },
-      React.createElement('span', { className: 'qpu-picker-spinner', 'aria-hidden': 'true' }),
-      React.createElement('span', null, translate('loadingModels')));
-  }
-  if (phase === 'failed' || phase === 'unconfigured' || models.length === 0) {
+  const loading = phase === 'loading' && models.length === 0;
+  if (!loading && (phase === 'failed' || phase === 'unconfigured' || models.length === 0)) {
     const message = phase === 'failed'
       ? `${translate('loadFailed')}${error === '' ? '' : `（${error}）`}`
       : translate(phase === 'unconfigured' ? 'unconfigured' : 'empty');
@@ -1656,7 +1655,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
       }, busy === 'refresh' ? translate('refreshBusy') : translate('refresh')));
   }
 
-  const frozen = busy !== undefined;
+  const frozen = loading || busy !== undefined;
   const selected = models.filter((model) => drafts[model.id]?.picked).length;
   const changed = models.filter((model) => {
     const draft = drafts[model.id] ?? { picked: false, overrides: {} };
@@ -1728,6 +1727,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
           React.createElement('button', {
             type: 'button',
             className: 'qpu-fold',
+            disabled: loading,
             onClick: () => setExpanded((current) => !current),
             'aria-expanded': expanded,
             'aria-controls': 'qpu-model-body',
@@ -1737,7 +1737,8 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
           React.createElement('span', { className: 'qpu-section-name' }, translate('title')),
           React.createElement(Icon, { name: 'down', className: 'qpu-arrow' }))),
         React.createElement('span', { className: 'qpu-count', 'aria-live': 'polite' },
-          fill(translate('count'), { picked: selected, total: models.length })),
+          loading ? React.createElement('span', { className: 'qpu-picker-spinner', 'aria-hidden': 'true' }) : null,
+          loading ? translate('loadingModels') : fill(translate('count'), { picked: selected, total: models.length })),
         expanded && freshCount > 0
           ? React.createElement('button', {
             type: 'button',
@@ -1765,6 +1766,7 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
             ref: brandFilterRef,
             type: 'button',
             className: 'qpu-brand-filter',
+            disabled: loading,
             'aria-expanded': brandMenuOpen,
             'aria-controls': 'qpu-brand-menu',
             onClick: () => setBrandMenuOpen((current) => !current),
@@ -1904,12 +1906,15 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
 
   const body = React.createElement('div', { id: 'qpu-model-body' },
     React.createElement('div', {
-      className: 'qpu-scroll', role: 'region', 'aria-label': translate('title'), tabIndex: 0,
+      className: loading ? 'qpu-scroll is-loading' : 'qpu-scroll', role: 'region', 'aria-label': translate('title'),
+      'aria-busy': loading || busy === 'refresh', tabIndex: loading ? -1 : 0,
     },
-    React.createElement('div', { className: 'qpu-model-grid' },
-      visibleModels.length === 0
-        ? React.createElement('p', { className: 'qpu-model-empty' }, emptyText)
-        : rows)),
+    React.createElement('div', { className: 'qpu-model-grid', 'aria-hidden': loading || undefined },
+      loading
+        ? Array.from({ length: 14 }, (_, key) => React.createElement('div', { key, className: 'qpu-model-placeholder' }))
+        : visibleModels.length === 0
+          ? React.createElement('p', { className: 'qpu-model-empty' }, emptyText)
+          : rows)),
     React.createElement('div', { className: 'qpu-row qpu-footer' },
       React.createElement('div', { className: 'qpu-actions' },
         React.createElement('button', {
@@ -1928,7 +1933,9 @@ function ModelPicker({ endpointId = null, baseURL = '', scopeKey = '', remaining
           onClick: () => void refresh(),
         },
         React.createElement(Icon, { name: 'reload', className: 'qpu-icon-small' }),
-        React.createElement('span', null, busy === 'refresh' ? translate('refreshBusy') : translate('refresh'))),
+        React.createElement('span', { className: 'qpu-refresh-label' },
+          React.createElement('span', { 'aria-hidden': busy === 'refresh' }, translate('refresh')),
+          React.createElement('span', { 'aria-hidden': busy !== 'refresh' }, translate('refreshBusy')))),
         React.createElement('button', {
           type: 'button', className: 'qpu-control',
           disabled: frozen || selected === 0,
@@ -2088,7 +2095,8 @@ export function ProviderSettings({ scopeKey = '', remainingPercent = null } = {}
     }
   };
 
-  const options = remote?.options ?? [];
+  const waitForSettings = remote === null && loadError === '';
+  const options = remote?.options ?? TOKEN_PLAN_ENDPOINTS;
   const statusNode = status.text === '' || status.kind === 'idle'
     ? null
     : React.createElement('span', {
@@ -2115,23 +2123,24 @@ export function ProviderSettings({ scopeKey = '', remainingPercent = null } = {}
             disabled: busy || !canSaveEndpoint(remote, draft),
             onClick: () => void save(),
           }, busy ? translate('saving') : translate('endpointSave')))),
-      remote === null
+      remote === null && loadError !== ''
         ? React.createElement('div', { className: 'qpu-picker-state' },
-          loadError === ''
-            ? React.createElement('span', { className: 'qpu-picker-state-title' }, translate('endpointLoading'))
-            : React.createElement('div', { className: 'qpu-picker-state-copy' },
-              React.createElement('span', { className: 'qpu-picker-state-title is-error' },
-                `${translate('endpointFailed')}：${loadError}`),
-              React.createElement('button', {
-                type: 'button', className: 'qpu-action', onClick: () => { void loadSettings(); },
-              }, translate('endpointRetry'))))
-        : React.createElement('div', { className: 'qpu-option-wrap', role: 'radiogroup', 'aria-label': translate('endpoint') },
+          React.createElement('div', { className: 'qpu-picker-state-copy' },
+            React.createElement('span', { className: 'qpu-picker-state-title is-error' },
+              `${translate('endpointFailed')}：${loadError}`),
+            React.createElement('button', {
+              type: 'button', className: 'qpu-action', onClick: () => { void loadSettings(); },
+            }, translate('endpointRetry'))))
+        : React.createElement('div', {
+          className: 'qpu-option-wrap', role: 'radiogroup', 'aria-busy': waitForSettings,
+          'aria-label': translate(waitForSettings ? 'endpointLoading' : 'endpoint'),
+        },
           ...options.map((option) => React.createElement(EndpointRow, {
             key: option.id,
             option,
             active: draft === option.id,
             locked,
-            busy,
+            busy: busy || waitForSettings,
             test: tests[option.id],
             onSelect: (id) => { setDraft(id); setStatus({ kind: 'idle', text: '' }); },
             onTest: (item) => void testEndpoint(item),
@@ -2141,6 +2150,7 @@ export function ProviderSettings({ scopeKey = '', remainingPercent = null } = {}
         key: `${remote?.endpoint ?? 'none'}:${remote?.baseURL ?? 'none'}:${remote?.configured === true ? 1 : 0}:${scopeKey}`,
         endpointId: remote?.endpoint ?? null,
         baseURL: remote?.baseURL ?? '',
+        waitForSettings,
         scopeKey,
         remainingPercent,
       })));
