@@ -1,6 +1,6 @@
 {
   "name": "dsh-qwenplan-usage",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Qwen Token Plan usage and the Qwen AI Cloud (China) Token Plan provider for DeepSeek Harness: sidebar quota widget, device-code authorization, model selection, endpoint choice, Auto review checks, and subscription web search.",
   "type": "module",
   "main": "lib/index.js",
