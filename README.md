@@ -39,9 +39,9 @@ Or install it with `plugin_manager` (`install_bundle target=github:yangecool/dsh
 
 ### Features
 
-- **Plan overview** shows remaining Credits, monthly plan tokens, credit usage,
-  time elapsed, renewal, and boosters. The daily budget divides remaining plan
-  Credits by the exact days left, excluding boosters.
+- **Plan overview** groups remaining and used Credits separately from tokens.
+  It uses the account's actual limit, including partial upgrades. **Estimate
+  details** shows the projected cycle total and optional local calibration.
 - **Usage trends** open on the last seven calendar dates (UTC+8). Select
   today, 14 days or the current monthly plan. Select a day for hourly usage
   and an hour for minutes. Switch between total, input, output and available
@@ -117,6 +117,12 @@ The dashboard requests personal Token Plan history only while open. The host
 uses the v1.15.0 telemetry protocol, splits longer plan periods into requests
 of at most 14 days and reads signed OSS downloads without the account token.
 The first plan day starts at the activation minute.
+
+The basic estimate multiplies remaining plan Credits by the cycle's observed tokens per Credit, excluding boosters. The projected total adds tokens already used. Missing history or a new cycle with no spending leaves the estimate blank.
+
+Local calibration is off by default. Turn it on in **Estimate details** to group completed Qwen usage by model and time on the DSH host. The open dashboard checks Qwen history every five minutes and pairs matching counters at most hourly. Recent similar intervals adjust the estimate without adding local counts to account totals.
+
+DSH stores the samples and digests of the authorization token and billing period in the local `qwenplan_forecast` storage domain. It sends no samples to third parties and saves no prompts, replies or keys there. Turning calibration off or signing out clears the samples. Turning it off leaves the basic estimate and model calls available. See the [calculation](docs/design/qwenplan-usage.md#token-estimates).
 
 The quota protocol logic is ported from the official
 [`@qianwenai/qianwen-cli`](https://github.com/QianWen-AI/qianwen-cli) v1.12.0
@@ -248,8 +254,7 @@ dsh plugin add dsh-qwenplan-usage
 
 ### 功能
 
-- **套餐概览**并排显示剩余 Credits 和本期 Token，用两条进度条对照额度使用和
-  套餐时间。剩余日均可用量按剩余 Credits 和到期前的实际时长折算，不含加油包。
+- **套餐概览**分别展示 Credits 与 Token 的剩余量和已用量。升档当期按账户实际额度计算。打开**估算详情**可查看预计套餐总 Token、计算过程和本地校准开关。
 - **用量趋势**默认显示北京时间近 7 天，可切换今日、近 14 天或当前月度套餐周期。
   点日期查看小时分布，再点小时查看分钟分布。图表可切换总量、输入、输出和有记录的
   图片、视频、字符、工具等指标。展开明细可看精确数值与缓存输入。当前时段可能延迟，
@@ -302,6 +307,12 @@ device flow      https://t.qianwenai.com/cli/device/{code,token}
 
 用量页打开时才查询个人 Token Plan 历史。宿主按 v1.15.0 协议取数，每次最多查询
 14 天，跨段合并本期数据，首日从套餐生效分钟开始计算。下载 OSS 文件时不携带账号令牌。
+
+基础估算用本期平均每 Credit 的 Token 数乘以剩余套餐 Credits，不含加油包。加上已用 Token 即为本期套餐总量估算。历史不完整或新周期尚无扣费时显示「—」。
+
+本地校准默认关闭。在「估算详情」中开启后，DSH 宿主按模型和时段汇总已完成的千问回复用量。用量页打开时每 5 分钟查询千问账户历史，最多每小时记录一次。校准优先参考近期相似的扣费区间，不将本地计数加到账户总数。
+
+DSH 把样本、授权令牌摘要和账期摘要保存在本机的 `qwenplan_forecast` 存储域内。插件不向第三方发送样本，也不在该存储域内保存对话、回复或密钥。关闭校准或退出账号会清除样本。关闭后仍可使用基础估算和模型服务。详见[估算方法](docs/design/qwenplan-usage.zh-CN.md#token-估算)。
 
 额度协议逻辑移植自官方
 [`@qianwenai/qianwen-cli`](https://github.com/QianWen-AI/qianwen-cli) v1.12.0

@@ -3,6 +3,11 @@
 All notable changes to this plugin are documented here. Version numbers follow
 [SemVer](https://semver.org/).
 
+## Unreleased
+
+- Separate Credit and token balances and show a remaining token estimate in place of the daily allowance. Estimate details include the projected total and optional local calibration.
+- Use account-specific Credit limits and fractional spending for partial billing periods.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

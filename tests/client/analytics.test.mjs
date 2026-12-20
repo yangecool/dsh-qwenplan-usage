@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { axisCeiling, beijingTime, creditPace, summarize } from "../../src/client/analytics.js";
+import { axisCeiling, beijingTime, creditPace, summarize, tokenBudget } from "../../src/client/analytics.js";
 
 test("totals preserve real zeroes and overlapping counters never inflate tokens", () => {
 	const data = summarize([
@@ -13,14 +13,14 @@ test("totals preserve real zeroes and overlapping counters never inflate tokens"
 	assert.equal(summarize([{ total: 0 }]).total, 0);
 });
 
-test("plan pacing depends only on remaining credits and matching monthly dates", () => {
+test("plan progress depends only on matching monthly dates", () => {
 	const usage = { periodStart: "2026-03-01", periodEnd: "2026-03-31", resetAt: "2026-03-31",
 		fetchedAt: Date.parse("2026-03-16"), remaining: 301, cycle: "monthly" };
-	assert.deepEqual(creditPace(usage), { daily: 20, elapsed: 0.5 });
+	assert.equal(creditPace(usage), 0.5);
 	assert.equal(creditPace({ ...usage, cycle: "weekly" }), null);
 	assert.equal(creditPace({ ...usage, resetAt: "2026-03-20" }), null);
 	assert.equal(creditPace({ ...usage, fetchedAt: Date.parse("2026-04-01") }), null);
-	assert.equal(creditPace({ ...usage, fetchedAt: Date.parse("2026-03-30T18:00Z") }).daily, null);
+	assert.equal(creditPace({ ...usage, fetchedAt: Date.parse(usage.periodStart) }), 0);
 });
 
 test("the chart uses the host's UTC+8 boundaries and rescales individual series", () => {
@@ -28,4 +28,33 @@ test("the chart uses the host's UTC+8 boundaries and rescales individual series"
 	assert.equal(axisCeiling(0), 4);
 	assert.equal(axisCeiling(3_500_000_000), 4_000_000_000);
 	assert.equal(axisCeiling(13_310_100), 16_000_000);
+});
+
+const period = { cycle: "monthly", periodStart: "2026-03-01", periodEnd: "2026-04-01",
+	fetchedAt: Date.parse("2026-03-21"), total: 120000, spent: 65432.625, addonRemaining: 100000 };
+const history = { cycleStart: Date.parse(period.periodStart), cycle: [{ total: 1234567890, cached: 1000000000 }] };
+
+test("the whole cycle uses precise account spending even when a different chart range is selected", () => {
+	const basic = tokenBudget(period, { ...history, rows: [{ total: 1 }] });
+	assert.equal(basic.remaining, Math.floor(1234567890 * (period.total - period.spent) / period.spent));
+	assert.equal(basic.used + basic.remaining, Math.floor(1234567890 * period.total / period.spent));
+	assert.equal(tokenBudget({ ...period, spent: 120000 }, history).remaining, 0);
+	assert.equal(tokenBudget({ ...period, spent: undefined, ratio: .5 }, history).remaining, basic.used);
+	const adjusted = { ...history, estimate: { samples: 3, limit: period.total, base: basic.base, perCredit: 80000 } };
+	assert.equal(tokenBudget(period, adjusted).remaining, basic.remaining);
+	assert.equal(tokenBudget(period, adjusted, true).baseline, basic.remaining);
+	assert.equal(tokenBudget(period, adjusted, true).remaining, Math.floor(80000 * (period.total - period.spent)));
+	assert.equal(tokenBudget({ ...period, total: 200000 }, adjusted, true).samples, 0);
+});
+
+test("unknown totals, missing dates, previous cycles and unavailable history suppress estimates", () => {
+	assert.equal(tokenBudget({ ...period, cycle: "weekly" }, history), null);
+	assert.equal(tokenBudget({ ...period, spent: 0 }, history).remaining, null);
+	assert.equal(tokenBudget({ ...period, spent: .0001 }, history).remaining, null);
+	assert.equal(tokenBudget(period, { ...history, failed: true }).remaining, null);
+	for (const data of [{}, { ...history, cycleStart: 0 }, { ...history, cycle: [{ total: 1 }, {}] }]) {
+		assert.equal(tokenBudget(period, data).used, null);
+		assert.equal(tokenBudget(period, data).remaining, null);
+	}
+	assert.equal(tokenBudget(period, { ...history, cycle: [{ total: 0 }] }).used, 0);
 });

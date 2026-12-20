@@ -1,5 +1,5 @@
 import { EXTRA } from "../../lib/shared/usage-metrics.js";
-import { axisCeiling, beijingTime, creditPace, summarize } from "./analytics.js";
+import { axisCeiling, beijingTime, creditPace, summarize, tokenBudget } from "./analytics.js";
 
 const METRICS = ["total", "input", "output"];
 const count = value => value == null ? "—" : value.toLocaleString("en-US");
@@ -36,9 +36,90 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 				E("div", { style: { width: value * 100 + "%", background: color } })));
 	}
 
-	function CreditSummary({ usage, t, cycle }) {
+	function Balance({ label, value, tokens, used, t, children }) {
+		return E(react.Fragment, null,
+			E("dl", { className: "qpu-budget" },
+				E("dt", null, label),
+				E("dd", { title: count(value) }, tokens ? amount(value, t) : count(value))),
+			E("div", { className: "qpu-spent" },
+				E("span", null, t("plan.used"), " ", used), children));
+	}
+
+	function ForecastDialog({ t, tokens, usage, history, forecast, onToggle, onClose }) {
+		const ref = react.useRef(null);
+		const [saving, setSaving] = react.useState(false);
+		const [failed, setFailed] = react.useState(false);
+		const enabled = !!forecast?.enabled;
+		const calibrated = enabled && tokens.samples > 0;
+		const ready = tokens.remaining != null;
+		const capacity = ready ? tokens.used + tokens.remaining : null;
+		react.useEffect(() => {
+			const dialog = ref.current;
+			dialog.showModal();
+			return () => dialog.close();
+		}, []);
+		function close() {
+			ref.current.close();
+			onClose();
+		}
+		async function toggle(event) {
+			setSaving(true);
+			setFailed(false);
+			try {
+				await onToggle(event.target.checked);
+			} catch (error) {
+				setFailed(true);
+			} finally {
+				setSaving(false);
+			}
+		}
+		const step = (number, title, text) => E("li", null,
+			E("span", { "aria-hidden": true }, number),
+			E("div", null, E("h3", null, t("token." + title)), E("p", null, text)));
+		const metric = (key, value) => E("div", null,
+			E("dt", null, t("token." + key)), E("dd", null, amount(value, t)));
+		const rate = value => count(Math.round(value));
+		const change = calibrated ? (tokens.perCredit / tokens.base - 1) * 100 : 0;
+		return E("dialog", { ref, className: "qpu-confirm qpu-model-dialog qpu-forecast", "aria-label": t("token.heading"),
+			onCancel: event => { event.preventDefault(); close(); } },
+			E("div", { className: "qpu-dialog-title" },
+				E("h2", null, t("token.heading")),
+				E("button", { type: "button", className: "qpu-x", "aria-label": t("token.close"), onClick: close },
+					E(Icon, { name: "close-x" }))),
+			E("div", { className: "qpu-forecast-result", "aria-live": "polite" },
+				E("dl", null,
+					metric(calibrated ? "baseline" : "basic", calibrated ? tokens.baseline : tokens.remaining),
+					metric(calibrated ? "adjusted" : "capacity", calibrated ? tokens.remaining : capacity)),
+				calibrated && E("p", null, fill(t("token.change"), {
+					change: (change > 0 ? "+" : "") + change.toFixed(1) + "%", total: compact(capacity, t)
+				}))),
+			!ready && E("p", { role: "status" }, t(history.pending ? "page.loading" : "token.unavailable")),
+			E("ol", { className: "qpu-steps" },
+				step(1, "average", ready ? fill(t("token.formula"), {
+					used: compact(tokens.used, t), spent: count(usage.spent ?? usage.used), rate: rate(tokens.base)
+				}) : t("token.averageHint")),
+				step(2, "compare", t(calibrated ? "token.matched" : "token.compareHint")),
+				step(3, "weight", calibrated ? fill(t("token.dynamic"), {
+					samples: tokens.samples, rate: rate(tokens.perCredit), time: beijingTime(history.estimate.sampledAt).replace("T", " ")
+				}) : t("token.weightHint"))),
+			E("div", { className: "qpu-consent" },
+				E("label", { className: "qpu-switch" },
+					t("token.allow"),
+					E("span", { className: "qpu-switch-box" },
+						E("input", { type: "checkbox", role: "switch", checked: enabled, disabled: !forecast?.available || saving,
+							onChange: toggle, "aria-describedby": "qpu-forecast-privacy" }),
+						E("span", { className: "qpu-switch-knob" }))),
+				E("p", { id: "qpu-forecast-privacy" }, t("token.privacy")),
+				E("p", { role: "status" }, t(saving ? "token.saving" : !forecast?.available ? "token.noStorage" :
+					!enabled ? "token.off" : calibrated ? "token.on" : "token.waiting")),
+				failed && E("p", { role: "alert" }, t("token.saveFailed"))));
+	}
+
+	function PlanSummary({ usage, t, history, forecast, onToggle }) {
+		const [expanded, setExpanded] = react.useState(false);
 		const ratio = usageRatio(usage);
 		const pace = creditPace(usage);
+		const tokens = tokenBudget(usage, history, forecast?.enabled);
 		const renewal = usage.autoRenew == null ? null : t(usage.autoRenew ? "plan.autoRenew" : "plan.manualRenew");
 		const expires = usage.autoRenew === false && usage.resetAt === usage.periodEnd;
 		const dates = [usage.periodStart, usage.periodEnd].map(Date.parse).filter(Number.isFinite);
@@ -48,27 +129,29 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 		const wave = Array.from({ length: 24 }, (_, i) => E("path", {
 			key: i, d: "M 0 " + (193 + i * 2) + " C 126 " + (25 + i * 6) + " 176 " + (223 - i * 9) + " 310 " + (8 + i * 4)
 		}));
-		return E("section", { className: "qpu-card qpu-credit", "aria-label": t("section.plan") },
-			E("div", { className: "qpu-credit-main" },
-				E("svg", { viewBox: "0 0 300 190", preserveAspectRatio: "none", "aria-hidden": true }, ...wave),
-				E("h1", null, t("brand.product"), usage.specCode && E("span", null, formatPlanLevel(usage.specCode))),
-				E("div", { className: "qpu-pair" },
-					E("div", null, E("span", null, t("credit.balance")),
-						E("div", { className: "qpu-credit-amount" }, count(usage.remaining))),
-					pace && E("div", { title: count(cycle?.total) },
-						E("span", null, t("credit.tokens")),
-						E("div", { className: "qpu-credit-amount" }, amount(cycle?.total, t)))),
-				E("p", null, [period, renewal].filter(Boolean).join(" · "))),
+		const creditsUsed = [count(usage.used)];
+		if (usage.total != null) creditsUsed.push(count(usage.total));
+		return E("section", { className: "qpu-card qpu-plan-summary", "aria-label": t("section.plan") },
+			E("div", { className: "qpu-balances" },
+				E("section", { className: "qpu-credit-main", "aria-label": t("credit.title") },
+					E("svg", { viewBox: "0 0 300 190", preserveAspectRatio: "none", "aria-hidden": true }, ...wave),
+					E(Balance, { t, label: t("credit.balance"), value: usage.remaining, used: creditsUsed.join(" / ") })),
+				tokens && E("section", { className: "qpu-token-main", "aria-label": t("token.title"), "aria-busy": !!history.pending },
+					E(Balance, { t, label: t("token.balance"), value: tokens.remaining,
+						tokens: true, used: compact(tokens.used, t) },
+						E("button", { type: "button", className: "qpu-explain", "aria-haspopup": "dialog",
+							onClick: () => setExpanded(true) },
+							t("token.explain"), E(Icon, { name: "down", className: "qpu-icon-small" }))))),
+			expanded && tokens && E(ForecastDialog, { t, tokens, usage, history, forecast, onToggle, onClose: () => setExpanded(false) }),
 			E("div", { className: "qpu-pace" },
-				E("div", { className: "qpu-pace-heading" },
-					E("h2", null, t("credit.progress")),
-					pace?.daily != null && E("span", { title: t("credit.budgetHint") },
-						t("credit.budget"), " ", E("b", null, count(pace.daily)), " Credits")),
+				E("div", { className: "qpu-plan-meta" },
+					E("h2", null, t("brand.product"), usage.specCode && E("span", null, formatPlanLevel(usage.specCode)), renewal && E("small", null, renewal)),
+					period && E("p", null, period)),
 				ratio != null ? E(Meter, {
-					label: t("usage.used"), value: ratio, note: usage.used != null ? count(usage.used) + (usage.total != null ? " / " + count(usage.total) : "") + " Credits" : "",
+					label: t("usage.used"), value: ratio,
 					color: ratio >= .9 ? "var(--qpu-error)" : "var(--qpu-meter)"
 				}) : E("p", { className: "qpu-notice" }, t("usage.noWindow")),
-				pace ? E(Meter, { label: t("credit.elapsed"), value: pace.elapsed, note: days, color: "var(--qpu-green)" })
+				pace != null ? E(Meter, { label: t("credit.elapsed"), value: pace, note: days, color: "var(--qpu-green)" })
 					: E("p", null, [
 						usage.cycle && t("usage." + usage.cycle), days,
 						Number.isFinite(reset) && fill(t(expires ? "usage.expireAt" : "usage.resetAt"), { time: dayOf(reset) + " " + clock(reset) })
@@ -167,7 +250,7 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 				try {
 					const data = await getJson("/qwenplan-usage/history?" + params);
 					if (live) setState({
-						key, rows: data.rows, cycle: data.cycle, cycleStart: data.cycleStart, fetchedAt: data.fetchedAt
+						key, rows: data.rows, estimate: data.estimate, cycle: data.cycle, cycleStart: data.cycleStart, fetchedAt: data.fetchedAt
 					});
 				} catch {
 					if (live) setState(last => ({ ...last, pending: false, failed: true }));
@@ -177,7 +260,8 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 			void read(force);
 			return () => { live = false; window.clearTimeout(timer); };
 		}, [day, hour, cycle, enabled, refreshId, retry]);
-		return { ...(state.key === key ? state : { pending: true }), retry: () => setRetry(n => n + 1) };
+		return { ...(state.key === key ? state : { pending: true }), retry: () => setRetry(n => n + 1),
+			discardEstimate: () => setState(last => last.estimate ? { ...last, estimate: undefined } : last) };
 	}
 
 	function HistoryCard({ t, refreshId, now, daily }) {
@@ -245,11 +329,13 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 				expanded && E(DetailTable, { t, rows, fields: [...METRICS, "cached", ...extras], detail: tableLabel, drill })));
 	}
 
-	return function Dashboard({ t, usage, refreshId }) {
+	return function Dashboard({ t, usage, refreshId, forecast, onToggle }) {
 		const daily = useHistory(null, null, refreshId, true);
-		const cycle = daily.cycleStart === Date.parse(usage.periodStart) && daily.cycle ? summarize(daily.cycle) : null;
+		react.useEffect(() => {
+			if (!forecast?.enabled) daily.discardEstimate();
+		}, [forecast?.enabled]);
 		return E(react.Fragment, null,
-			!usage.error && E(CreditSummary, { usage, t, cycle }),
+			!usage.error && E(PlanSummary, { usage, t, history: daily, forecast, onToggle }),
 			E(HistoryCard, { t, refreshId, now: usage.fetchedAt ?? Date.now(), daily }));
 	};
 }

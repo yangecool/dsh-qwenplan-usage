@@ -117,3 +117,19 @@ test("asObject parses JSON strings and rejects arrays", () => {
 	assert.equal(asObject([1, 2]), undefined);
 	assert.equal(asObject(null), undefined);
 });
+
+test("a partial upgrade uses account Credits before the nominal tier, including fractional debits", () => {
+	const quota = { monthly: 200000 };
+	const usage = parseUsage({ data: { per1MonthUsedCredits: "65432.625", per1MonthTotalCredits: "120000", per1MonthPercentage: 54.5 } });
+	const plan = assembleUsage({ usage, quota });
+	assert.equal(plan.total, 120000);
+	assert.equal(plan.used, 65433);
+	assert.equal(plan.remaining, 54567);
+	assert.equal(plan.spent, 65432.625);
+	assert.equal(plan.ratio, 65432.625 / 120000);
+	const next = parseUsage({ data: { per1MonthUsedCredits: 0, per1MonthTotalCredits: 200000 } });
+	assert.equal(assembleUsage({ usage: next, quota }).remaining, 200000);
+	const legacy = parseUsage({ data: { per1MonthUsedCredits: false, per1MonthPercentage: 10 } });
+	assert.equal(assembleUsage({ usage: legacy, quota }).remaining, 180000);
+	assert.equal(parseUsage({ data: { per1MonthUsedCredits: -10, per1MonthTotalCredits: 200 } }), undefined);
+});

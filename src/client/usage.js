@@ -73,11 +73,38 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"usage.expireAt": "{{time}}到期",
 		"usage.noWindow": "上游没有返回用量窗口，请稍后刷新。",
 		"usage.used": "已用额度",
+		"plan.used": "本期已用",
+		"credit.title": "Credits",
 		"credit.balance": "剩余 Credits",
-		"credit.progress": "套餐进度",
 		"credit.elapsed": "周期已过",
-		"credit.budget": "剩余日均可用",
-		"credit.budgetHint": "剩余额度按到期前的实际时长均摊，不含加油包。",
+		"token.title": "Token",
+		"token.balance": "剩余总 Token（估算）",
+		"token.explain": "估算详情",
+		"token.heading": "剩余 Token 估算",
+		"token.close": "关闭",
+		"token.basic": "预计剩余 Token",
+		"token.capacity": "预计套餐总 Token",
+		"token.baseline": "基础估算",
+		"token.adjusted": "校准后剩余 Token",
+		"token.change": "较基础估算 {{change}} · 预计套餐总量 {{total}} Token",
+		"token.average": "算出本期平均值",
+		"token.formula": "{{used}} Token ÷ {{spent}} Credits ≈ 每 Credit {{rate}} Token。",
+		"token.averageHint": "用本期已用 Token 除以实际扣除的 Credits。",
+		"token.compare": "对照实际扣费",
+		"token.matched": "对比近 7 天每个区间的实际扣费与新增 Token。优先参考时间近、模型和使用时段相似、缓存命中率接近的区间。",
+		"token.compareHint": "开启后，对比近 7 天每段时间新增的 Token 和扣掉的 Credits。两边更新不同步时跳过。",
+		"token.weight": "按近期用法调整",
+		"token.weightHint": "模型、时段、缓存命中率和输入输出比例越接近近期用法，权重越高。用调整后的平均值乘以剩余 Credits。",
+		"token.dynamic": "结合 {{samples}} 个有效区间，按每 Credit 约 {{rate}} Token 折算剩余额度。上次采样 {{time}}（北京时间）。",
+		"token.allow": "允许收集信息以提升剩余Token估算准确度",
+		"token.privacy": "仅在本机保存账户用量、扣费和 DSH 各模型分时段的 Token 统计。不收集对话内容或密钥。关闭或退出账号会清除样本。",
+		"token.off": "当前按本期平均值 × 剩余 Credits 估算，不含加油包。",
+		"token.waiting": "已开启。用量页打开时每 5 分钟检查，至少间隔 1 小时且有新增用量才能校准。",
+		"token.on": "用量页打开时每 5 分钟检查，最多每小时记录一次。估算不含加油包。",
+		"token.saving": "正在保存…",
+		"token.noStorage": "本机存储不可用，暂时只能按本期平均值估算。",
+		"token.saveFailed": "无法确认设置已保存。请刷新后重试。",
+		"token.unavailable": "需要同一周期的完整 Token 记录和已用 Credits 才能估算。",
 		"history.locale": "zh",
 		"history.title": "用量趋势",
 		"history.choose": "选择图表指标",
@@ -99,7 +126,6 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"history.failed": "暂时无法读取个人 Token Plan 消耗记录。",
 		"history.stale": "更新失败，保留上次的消耗记录。",
 		"history.empty": "这个时段还没有 Token 消耗记录。",
-		"credit.tokens": "本期 Token",
 		"history.rangecycle": "本期",
 		"history.minutes": "分钟明细",
 		"history.drillMinute": "点击柱形查看分钟分布",
@@ -194,11 +220,38 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"usage.expireAt": "expires {{time}}",
 		"usage.noWindow": "The upstream returned no usage window; refresh later.",
 		"usage.used": "Used",
+		"plan.used": "Used this period",
+		"credit.title": "Credits",
 		"credit.balance": "Credits left",
-		"credit.progress": "Plan progress",
 		"credit.elapsed": "Time elapsed",
-		"credit.budget": "Daily budget",
-		"credit.budgetHint": "Remaining plan credits divided by the exact time left in days, excluding boosters.",
+		"token.title": "Tokens",
+		"token.balance": "Estimated tokens left",
+		"token.explain": "Estimate details",
+		"token.heading": "Remaining token estimate",
+		"token.close": "Close",
+		"token.basic": "Estimated tokens left",
+		"token.capacity": "Estimated cycle total",
+		"token.baseline": "Basic estimate",
+		"token.adjusted": "Adjusted tokens left",
+		"token.change": "{{change}} vs. basic estimate · {{total}} tokens for the cycle",
+		"token.average": "Calculate the cycle average",
+		"token.formula": "{{used}} tokens ÷ {{spent}} Credits ≈ {{rate}} tokens per Credit.",
+		"token.averageHint": "Divide tokens used by Credits spent this cycle.",
+		"token.compare": "Match actual spending",
+		"token.matched": "Compare token and Credit changes over 7 days. Favor recent intervals with similar models, times of use and cache hits.",
+		"token.compareHint": "When enabled, compare token and Credit changes over the past 7 days. Skip mismatched readings.",
+		"token.weight": "Adjust for recent usage",
+		"token.weightHint": "Favor intervals with similar models, times, cache hits and input/output mix. Multiply the adjusted rate by Credits left.",
+		"token.dynamic": "{{samples}} intervals in 7 days. Similar usage gets more weight, giving {{rate}} tokens per Credit. Last sample {{time}} (UTC+8).",
+		"token.allow": "Allow data collection to improve remaining token estimates",
+		"token.privacy": "Only aggregate usage, Credits spent and DSH tokens by model and time are saved locally. No messages or keys. Turning this off or signing out clears samples.",
+		"token.off": "Using the cycle average only. Boosters are excluded.",
+		"token.waiting": "Enabled. The open dashboard checks every 5 minutes. Calibration requires new usage at least an hour apart.",
+		"token.on": "The open dashboard checks every 5 minutes and records at most hourly. Boosters are excluded.",
+		"token.saving": "Saving…",
+		"token.noStorage": "Storage unavailable. Using the cycle average.",
+		"token.saveFailed": "Could not confirm the change. Refresh and try again.",
+		"token.unavailable": "Estimates need complete token history and Credits spent in the same billing period.",
 		"history.locale": "en",
 		"history.title": "Usage trends",
 		"history.choose": "Chart metric",
@@ -220,7 +273,6 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"history.failed": "Personal Token Plan history is unavailable.",
 		"history.stale": "Refresh failed. Showing the last available history.",
 		"history.empty": "No token history for this period.",
-		"credit.tokens": "Plan tokens",
 		"history.rangecycle": "This plan",
 		"history.minutes": "Minute details",
 		"history.drillMinute": "Select a bar for minutes",
@@ -891,12 +943,12 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 		return fetch(path, { credentials: "same-origin", headers: { accept: "application/json" }, cache: "no-store" }).then(readJson);
 	}
 
-	function postJson(path) {
+	function postJson(path, body = {}) {
 		return fetch(path, {
 			method: "POST",
 			credentials: "same-origin",
 			headers: { accept: "application/json", "content-type": "application/json" },
-			body: "{}"
+			body: JSON.stringify(body)
 		}).then(readJson);
 	}
 
@@ -1459,9 +1511,19 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 		const connect = withBusy(() => act("/connect"));
 		const cancel = withBusy(() => act("/cancel", false));
 		const signOut = withBusy(() => act("/sign-out"));
-		const refresh = withBusy(() => {
+		async function toggleForecast(enabled) {
+			const result = await postJson(BASE + "/forecast", { enabled });
+			if (inflight) await inflight;
+			if (snapshot) snapshot = { ...snapshot, forecast: result.forecast };
+			notify();
+			if (enabled) {
+				await load(true);
+				setRefreshId(id => id + 1);
+			}
+		}
+		const refresh = withBusy(async () => {
+			await load(true);
 			setRefreshId(id => id + 1);
-			return load(true);
 		});
 		const copy = async () => {
 			const text = auth.verificationUrl || "";
@@ -1630,7 +1692,7 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 					E("p", { className: "qpu-state-copy" }, t("page.noSubscription"))));
 			} else if (usage) {
 				const date = beijingTime(usage.fetchedAt ?? Date.now()).slice(0, 10);
-				children.push(E(Dashboard, { key: [account, usage.periodStart, date].join("|"), t, refreshId, usage }));
+				children.push(E(Dashboard, { key: [account, usage.periodStart, date].join("|"), t, refreshId, usage, forecast: snap.forecast, onToggle: toggleForecast }));
 				if (Array.isArray(usage.addons) && usage.addons.length > 0) {
 					children.push(E(BoostersCard, { key: "boosters", addons: usage.addons, t }));
 				}

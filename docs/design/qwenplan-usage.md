@@ -199,11 +199,11 @@ One refresh = three zelda calls in parallel plus BSS credit packs:
 | `…/quota-config` | totals per `specCode`: `{monthly, weekly, five_hour}` |
 | BSS `QueryAvailableInstances` | credit packs (`Data.InstanceList` fields `InitCapacityBaseValue` / `CurrCapacityBaseValue` / `EndTime`) |
 
-Normalization carries over from the old plugin: `quota.monthly × (1 − per1MonthPercentage)` for the remainder, and `assembleUsage` produces:
+Use the account's `per1MonthTotalCredits` and `per1MonthUsedCredits` first. If counters are unavailable, fall back to the percentage and the account or tier limit. Resolve each period independently. Keep fractional `spent` for estimates and round `used` and `remaining` for display.
 
 ```
-plan, remainingDays, specCode
-month|week|fiveHour: { ratio, percent, used, total, remaining, resetAt }
+plan, remainingDays, specCode, periodStart, periodEnd
+cycle, ratio, percent, spent, used, total, remaining, resetAt
 addons: [{ name, remaining, total, expireAt }]
 fetchedAt
 ```
@@ -216,7 +216,7 @@ fetchedAt
 
 - Sidebar icon: the Qwen mark; the brand color marks the active panel.
 - Top bar: brand, Usage/Settings segmented tabs, connection status, refresh, and disconnect/connect. The page follows Harness light/dark (`body[data-ds-dark-theme]`) with the plugin palette; the preview theme toggle is not reproduced.
-- The dashboard shows remaining Credits, cycle tokens, plan progress and boosters. The seven-day trend can switch to today, 14 days or the plan period. Select bars to review hours and minutes, or expand the table for cached input.
+- The dashboard shows remaining Credits and estimated tokens with their respective usage, plan progress and boosters. The seven-day trend can switch to today, 14 days or the plan period. Select bars to review hours and minutes, or expand the table for cached input.
 - Settings page: endpoint radio rows with a breakable full URL and latency test; endpoint save and model save are separate actions. The model grid shows selected/total count, search over raw id/recommended name/manual name/version, brand and newly-discovered filters, a selected-only switch, stable row positions while toggling, newly-discovered and selected-first ordering, dot-plus-text review states (pending / checking / ready / unverified / failed, with retry), single and batch checks, refresh, select/clear (scope named while filtering), a read-only saved-selector preview, and disabled states while busy.
 - Model naming: a naming dialog shows the read-only raw id plus display-name and version fields recommended from the id, supports per-field manual overrides, clearing the version to hide the tag, restoring recommendations, and a live chat-bubble preview. Overrides are stored per raw id as only the fields differing from the recommendation (`displayVersion: ""` hides the tag). The host adapter resolves the same shared naming helper so the chat selector updates after save. Local brand rules (prefix/label/separator) only affect naming recommendations and filtering; they never add models, change selections, or call the endpoint. Discovery compares raw ids per account/plan/endpoint scope, marks new ids (unchecked by default), and keeps the current list, drafts, and last successful snapshot when refresh fails; cancel and save failures also leave the committed configuration untouched.
 - When `autoRenew === false`, label `endTime` as an **expiry**, not a reset.
@@ -226,12 +226,23 @@ fetchedAt
 
 The host calls `BroadScopeAspnGateway` at `/data/v2/api.json` with the account grant and `TokenPlanPersonal` / `model_usage` in `Data.reqDTO`. It reads `originData` or downloads JSON from HTTPS OSS with no credentials or redirects. Points mark bucket ends. The host returns bucket starts in UTC+8, splits the plan into requests of up to 14 days and includes the first day from the activation minute. Metrics are summed independently. Only the open usage page requests history. The in-memory cache is scoped to the grant and range, for five minutes or one hour for ranges that ended over a day ago. Telemetry failures leave the credit ring available.
 
+### Token estimates
+
+Divide cycle tokens by spent Credits. Multiply the estimated rate by unused plan Credits and add tokens already used for the projected cycle total. Only complete totals for the same monthly window qualify. Never add cache, image or local counts to account totals or include boosters.
+
+Calibration defaults to off. After opt-in, the host reads only model, time and usage from committed Qwen `assistant/message` events and groups tokens into six-hour UTC+8 slots. The observer performs no I/O. Manual refreshes and five-minute dashboard checks match readings within two minutes. Each new paid interval needs both counters to increase at least an hour after the previous checkpoint. Calls without individual counts remain in the account total.
+
+The cycle average starts with one day's allowance of weight. Each interval rate divides incremental tokens by the debit. Over seven days, weight each interval by spending capped at a day's allowance and decay with a three-day half-life. Compare uncached input, output, image and search shares and model/time overlap scaled by local coverage. Similarity scales weight from 0.5 to 1. Multiply by twice the lower of the interval and cycle rates divided by their sum to reduce the influence of outliers. This is an empirical forecast without provider pricing.
+
+`qwenplan_forecast` stores digests for the current grant and cycle, counts, timestamps and model distributions. New writes discard checkpoints over seven days old. A changed cycle or allowance restarts calibration. Switching off or signing out clears samples. The basic estimate remains available without storage.
+
 ## 7. Endpoints and configuration
 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/qwenplan-usage/status` | `{auth:{state,user?,expireAt?}, usage?, error?}` |
 | GET | `/qwenplan-usage/history` | `day=YYYY-MM-DD`, `hour=HH`, `cycle=1`, `refresh=1` |
+| POST | `/qwenplan-usage/forecast` | `{enabled: boolean}` |
 | POST | `/qwenplan-usage/connect` | `{state:"authorizing", verificationUrl, expiresIn}` / `{state:"already_connected"}` |
 | POST | `/qwenplan-usage/cancel` | Stops a pending authorization, back to `unauthorized` |
 | POST | `/qwenplan-usage/sign-out` | Clears the token (keeps `clientId`) |

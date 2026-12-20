@@ -197,11 +197,11 @@ payload: {
 | `…/quota-config` | 按 `specCode` 取 `{monthly, weekly, five_hour}` 总量 |
 | BSS `QueryAvailableInstances` | 加油包（`Data.InstanceList` 的 `InitCapacityBaseValue` / `CurrCapacityBaseValue` / `EndTime`） |
 
-归一化沿用旧插件：`quota.monthly × (1 − per1MonthPercentage)` 算剩余，`assembleUsage` 产出：
+优先使用账户返回的 `per1MonthTotalCredits` 和 `per1MonthUsedCredits`。若缺少实数，才使用额度比例及账户或档位上限。升档当期和下个完整周期分别取数。`spent` 保留小数，`used` 与 `remaining` 用于展示。
 
 ```
-plan, remainingDays, specCode
-month|week|fiveHour: { ratio, percent, used, total, remaining, resetAt }
+plan, remainingDays, specCode, periodStart, periodEnd
+cycle, ratio, percent, spent, used, total, remaining, resetAt
 addons: [{ name, remaining, total, expireAt }]
 fetchedAt
 ```
@@ -214,7 +214,7 @@ fetchedAt
 
 - 侧边栏图标：千问品牌 mark，选中态用 brand 色。
 - 顶栏：品牌、用量/设置分段标签、连接状态、刷新与断开/连接。页面跟随 Harness 的浅色/深色主题（`body[data-ds-dark-theme]`），使用插件自己的配色；不复制预览里的主题切换按钮。
-- 用量页并排显示剩余 Credits、本期 Token、套餐进度和加油包。近 7 天趋势可切换到今日、近 14 天和本期。点柱形查看小时或分钟分布，展开表格查看缓存输入。
+- 用量页并排显示剩余 Credits 与预估剩余 Token，各自列出本期已用量，下方显示套餐进度和加油包。近 7 天趋势可切换到今日、近 14 天和本期。点柱形查看小时或分钟分布，展开表格查看缓存输入。
 - 设置页：横向端点单选行，显示可断行的完整地址和测速；保存端点与保存模型是两个独立动作。模型网格显示已选/总数、按原始 ID/推荐名/手动名/版本搜索、品牌与新发现筛选、仅看已选开关、勾选时保持行位置、新发现与已选项置前、圆点加文字的审查状态（待检测 / 检测中 / 可自动审查 / 未适配 / 检测失败，可重试）、单项与批量检测、刷新、全选/清空（筛选时标明作用范围）、只读的已保存对话预览及忙碌时的禁用态。
 - 模型命名：命名弹窗展示只读原始 ID、按 ID 推荐并可手改的显示名称与版本号；清空版本号隐藏标签，支持恢复推荐，并实时更新对话胶囊预览。人工覆盖按原始 ID 只存与推荐不同的字段（`displayVersion: ""` 表示隐藏标签）。宿主适配器复用同一份命名工具，保存后对话选择器随之更新。本地品牌规则（前缀/名称/分隔符）只影响命名推荐与筛选，不会添加模型、改变选中状态或调用端点。发现逻辑按账号/套餐/端点范围对比原始 ID，新 ID 默认不勾选并单独标记；刷新失败时保留当前列表、草稿与上次成功快照；取消与保存失败也不覆盖已保存配置。
 - `autoRenew === false` 时把 `endTime` 标注为“到期”而不是“重置”。
@@ -224,12 +224,23 @@ fetchedAt
 
 宿主用账号令牌调用 `/data/v2/api.json` 上的 `BroadScopeAspnGateway`，将 `TokenPlanPersonal` 与 `model_usage` 放在 `Data.reqDTO`。解析 `originData` 或仅从 HTTPS OSS 地址下载 JSON，不转发凭据、不跟随重定向。按北京时间将每个点的结束时间还原为区间起点。每次请求最多 14 天，月度套餐首日按生效分钟截取。各指标独立求和。用量页打开时才请求历史，宿主按授权和时间段在内存缓存 5 分钟，超过一天的历史区间缓存 1 小时。历史查询失败不影响额度环。
 
+### Token 估算
+
+基础值为本期账户 Token 总数除以已扣 Credits。预计剩余量等于每 Credit 可用 Token 数乘以未用套餐 Credits，预计套餐总量等于已用量与预计剩余量之和。不重复累加缓存、图像、DSH 调用或加油包。仅在同一有效月度窗口且所有日期都有总量时估算。
+
+默认不采样。用户在「估算详情」开启后，宿主仅从已提交的 `assistant/message` 事件读取千问用量、模型与时间，按北京时间每 6 小时分组。事件监听器不访问网络或磁盘。用量页每 5 分钟或手动刷新时核对账户计数，采集时间相差不超过 2 分钟、距上次至少 1 小时且两项均增加才产生扣费区间。未单列用量的调用仍计入账户总量。
+
+以月额度除以周期天数作为本期均值的初始权重。每段效率为新增 Token 除以扣费增量。近 7 天内按扣费量加权，每段上限为一天的额度，时间权重每 3 天减半。模型与时段的重叠度按 DSH 覆盖率折减，再与未缓存输入、输出、图像和搜索占比的相似度相乘。相似性系数在 0.5 至 1 之间。异常值权重乘以两倍较低效率除以两种效率之和。结果是经验估算，未取得供应商实际费率。
+
+`qwenplan_forecast` 仅存当前授权与周期的摘要标识、计数、时间及模型分布。新样本写入时清理超过 7 天的记录，周期或额度变化时重建基准。关闭或退出账号时清除记录。存储不可用时仍可查看基础估算。
+
 ## 7. 接口与配置
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/qwenplan-usage/status` | `{auth:{state,user?,expireAt?}, usage?, error?}` |
 | GET | `/qwenplan-usage/history` | `day=YYYY-MM-DD`, `hour=HH`, `cycle=1`, `refresh=1` |
+| POST | `/qwenplan-usage/forecast` | `{enabled: boolean}` |
 | POST | `/qwenplan-usage/connect` | `{state:"authorizing", verificationUrl, expiresIn}` / `{state:"already_connected"}` |
 | POST | `/qwenplan-usage/cancel` | 结束在途授权，回 `unauthorized` |
 | POST | `/qwenplan-usage/sign-out` | 清 token（保留 clientId） |

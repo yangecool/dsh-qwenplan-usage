@@ -6,6 +6,7 @@ import { registerProviderRoutes, registerUsageRoutes } from '../../lib/host/rout
 const session = {
   status: async () => ({ auth: { state: 'unauthorized' } }),
   history: async (query, force) => ({ query, force }),
+  configureForecast: async enabled => ({ forecast: { enabled } }),
   connect: async () => ({ auth: { state: 'authorizing' } }),
   cancel: async () => ({ auth: { state: 'unauthorized' } }),
   signOut: async () => ({ auth: { state: 'unauthorized' } }),
@@ -70,6 +71,17 @@ describe('plugin routes', () => {
     assert.equal((await invoke(handler, { method: 'POST' })).status, 405);
     const result = await invoke(handler, { url: '/qwenplan-usage/history?day=2026-03-02&hour=04&cycle=1&refresh=1&url=x' });
     assert.deepEqual(result.body, { ok: true, query: { day: '2026-03-02', hour: '04', cycle: true }, force: true });
+  });
+
+  it('requires an explicit boolean from the same-origin owner to change sampling', async () => {
+    const { handlers } = setup(llm);
+    const handler = handlers.get('/qwenplan-usage/forecast');
+    const request = { method: 'POST', body: { enabled: true } };
+    assert.equal((await invoke(handler)).status, 405);
+    assert.equal((await invoke(handler, { ...request, peer: null })).status, 403);
+    assert.equal((await invoke(handler, { ...request, headers: { host: 'app', origin: 'https://other' } })).status, 403);
+    assert.equal((await invoke(handler, { ...request, body: { enabled: 'false' } })).status, 400);
+    assert.deepEqual((await invoke(handler, request)).body.forecast, { enabled: true });
   });
 
   it('serves the usage status under the plugin prefix', async () => {

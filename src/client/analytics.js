@@ -19,16 +19,38 @@ export function summarize(rows) {
 	return { ...totals, partial };
 }
 
+/** Fraction of the account's current monthly period that has elapsed. */
 export function creditPace(usage) {
 	const now = usage.fetchedAt;
 	const start = monthlyStart(usage, now);
+	return start == null ? null : (now - start) / (Date.parse(usage.periodEnd) - start);
+}
+
+/**
+ * Estimate unused capacity without rounding fractional Credits or counting boosters.
+ * @param {object} usage Account quota for the displayed period.
+ * @param {object} history Cycle totals independent of the chart range.
+ * @param {boolean} enabled Whether this account has opted into local calibration.
+ * @returns {object|null} Observed tokens and optional estimates, or null outside a monthly plan.
+ */
+export function tokenBudget(usage, history, enabled = false) {
+	const start = monthlyStart(usage, usage.fetchedAt);
 	if (start == null) return null;
-	const end = Date.parse(usage.periodEnd);
-	return {
-		elapsed: (now - start) / (end - start),
-		daily: Number.isFinite(usage.remaining) && end - now >= 86400000
-			? Math.floor(usage.remaining * 86400000 / (end - now)) : null
-	};
+	const result = { used: null, perCredit: null, remaining: null, samples: 0 };
+	if (history.cycleStart !== start || !history.cycle?.length) return result;
+	result.used = sumCounts(history.cycle, ["total"]).total;
+	const spent = usage.spent ?? usage.ratio * usage.total;
+	if (history.failed || !(result.used > 0) || !(spent > 0 && spent <= usage.total)) return result;
+	const calibrated = enabled && history.estimate?.limit === usage.total && history.estimate.samples > 0;
+	const rate = calibrated ? history.estimate.perCredit : result.used / spent;
+	const remaining = Math.floor(rate * (usage.total - spent));
+	if (!Number.isSafeInteger(result.used + remaining)) return result;
+	result.base = result.used / spent;
+	result.baseline = Math.floor(result.base * (usage.total - spent));
+	result.perCredit = rate;
+	result.remaining = remaining;
+	result.samples = calibrated ? history.estimate.samples : 0;
+	return result;
 }
 
 export function axisCeiling(max) {
