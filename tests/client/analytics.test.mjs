@@ -47,14 +47,41 @@ test("the whole cycle uses precise account spending even when a different chart 
 	assert.equal(tokenBudget({ ...period, total: 200000 }, adjusted, true).samples, 0);
 });
 
-test("unknown totals, missing dates, previous cycles and unavailable history suppress estimates", () => {
-	assert.equal(tokenBudget({ ...period, cycle: "weekly" }, history), null);
-	assert.equal(tokenBudget({ ...period, spent: 0 }, history).remaining, null);
+test("a missing window, no spending or stale history gives the card a reason instead of hiding it", () => {
+	assert.equal(tokenBudget({ ...period, cycle: "weekly" }, history).reason, "noWindow");
+	assert.equal(tokenBudget({ ...period, spent: 0 }, history).reason, "noSpend");
+	assert.equal(tokenBudget({ ...period, spent: undefined }, history).reason, "noQuota");
 	assert.equal(tokenBudget({ ...period, spent: .0001 }, history).remaining, null);
 	assert.equal(tokenBudget(period, { ...history, failed: true }).remaining, null);
-	for (const data of [{}, { ...history, cycleStart: 0 }, { ...history, cycle: [{ total: 1 }, {}] }]) {
+	for (const data of [{}, { ...history, cycleStart: 0 }, { ...history, cycle: [{ total: null }] }]) {
+		assert.equal(tokenBudget(period, data).reason, "noHistory");
 		assert.equal(tokenBudget(period, data).used, null);
 		assert.equal(tokenBudget(period, data).remaining, null);
 	}
 	assert.equal(tokenBudget(period, { ...history, cycle: [{ total: 0 }] }).used, 0);
+});
+
+test("only reported totals contribute to a rough estimate, never to calibration", () => {
+	const usage = { ...period, spent: 30000 };
+	const partial = tokenBudget(usage, {
+		...history, cycle: [{ total: 100 }, { total: null }, { total: null, reportedTotal: 50 }],
+		estimate: { limit: usage.total, perCredit: 42, samples: 8 }
+	}, true);
+	assert.equal(partial.partial, true);
+	assert.equal(partial.used, 150);
+	assert.equal(partial.remaining, 450);
+	assert.equal(partial.samples, 0);
+	const recent = tokenBudget(usage, { cycleStart: history.cycleStart,
+		rows: [{ at: history.cycleStart - 1, total: 999 }, { at: history.cycleStart + 1, total: 10 }] });
+	assert.equal(recent.partial, true);
+	assert.equal(recent.remaining, 30);
+});
+
+test("a known quota percentage works without inventing a Credit limit", () => {
+	const usage = { ...period, spent: undefined, total: undefined, ratio: .25 };
+	const result = tokenBudget(usage, history);
+	assert.equal(result.perCredit, null);
+	assert.equal(result.remaining, result.used * 3);
+	assert.equal(tokenBudget({ ...usage, ratio: 1 }, history).remaining, 0);
+	assert.equal(tokenBudget({ ...usage, ratio: 1.01 }, history).remaining, null);
 });

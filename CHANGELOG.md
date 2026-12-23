@@ -3,6 +3,16 @@
 All notable changes to this plugin are documented here. Version numbers follow
 [SemVer](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- The estimate card stays visible when quota resets and subscription dates
+  differ. Monthly, weekly and five-hour quotas can use the reset time to
+  determine the current period. Details identify inferred periods and gaps.
+- Percentage-only readings can estimate remaining tokens. Five-hour quotas
+  use their own Credit limit when available.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added

@@ -228,7 +228,9 @@ The host calls `BroadScopeAspnGateway` at `/data/v2/api.json` with the account g
 
 ### Token estimates
 
-Divide cycle tokens by spent Credits. Multiply the estimated rate by unused plan Credits and add tokens already used for the projected cycle total. Only complete totals for the same monthly window qualify. Never add cache, image or local counts to account totals or include boosters.
+History and the estimate use the same quota start. A matching monthly subscription uses its activation time, allowing a minute of timestamp skew. Otherwise count back one UTC+8 calendar month, seven days or five hours from the quota reset, bounded by activation. Clamp month ends to the last available date. With no reset, use the monthly anniversary or an activation still inside the first short window. The card explains when a window cannot be identified.
+
+Divide cycle tokens by spent Credits. Multiply the rate by unused Credits and add tokens already used for the projected total. For percentage-only quotas, multiply observed tokens by the remaining share divided by the spent share. Mark incomplete sums as rough estimates and exclude them and inferred windows from calibration. Never add cache, image or local counts to account totals or include boosters.
 
 Calibration defaults to off. After opt-in, the host reads only model, time and usage from committed Qwen `assistant/message` events and groups tokens into six-hour UTC+8 slots. The observer performs no I/O. Manual refreshes and five-minute dashboard checks match readings within two minutes. Each new paid interval needs both counters to increase at least an hour after the previous checkpoint. Calls without individual counts remain in the account total.
 

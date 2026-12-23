@@ -43,7 +43,7 @@ Or install it with `plugin_manager` (`install_bundle target=github:yangecool/dsh
   It uses the account's actual limit, including partial upgrades. **Estimate
   details** shows the projected cycle total and optional local calibration.
 - **Usage trends** open on the last seven calendar dates (UTC+8). Select
-  today, 14 days or the current monthly plan. Select a day for hourly usage
+  today, 14 days or the current quota period. Select a day for hourly usage
   and an hour for minutes. Switch between total, input, output and available
   media or tool metrics. Expand the table for exact counts and cached input.
   The current interval can lag. A dash marks missing data and ≥ marks a
@@ -116,9 +116,9 @@ latency-tested; custom endpoints are configuration-only for now.
 The dashboard requests personal Token Plan history only while open. The host
 uses the v1.15.0 telemetry protocol, splits longer plan periods into requests
 of at most 14 days and reads signed OSS downloads without the account token.
-The first plan day starts at the activation minute.
+The first day starts at the opening minute of the quota period.
 
-The basic estimate multiplies remaining plan Credits by the cycle's observed tokens per Credit, excluding boosters. The projected total adds tokens already used. Missing history or a new cycle with no spending leaves the estimate blank.
+The basic estimate uses the current monthly, weekly or five-hour quota, excluding boosters. It multiplies remaining Credits by observed tokens per Credit. If only the used percentage is available, it uses the ratio of remaining to used quota. **Estimate details** shows inferred start times. Missing intervals produce a labeled rough estimate when some usage is available. Otherwise the card explains what is missing.
 
 Local calibration is off by default. Turn it on in **Estimate details** to group completed Qwen usage by model and time on the DSH host. The open dashboard checks Qwen history every five minutes and pairs matching counters at most hourly. Recent similar intervals adjust the estimate without adding local counts to account totals.
 
@@ -255,7 +255,7 @@ dsh plugin add dsh-qwenplan-usage
 ### 功能
 
 - **套餐概览**分别展示 Credits 与 Token 的剩余量和已用量。升档当期按账户实际额度计算。打开**估算详情**可查看预计套餐总 Token、计算过程和本地校准开关。
-- **用量趋势**默认显示北京时间近 7 天，可切换今日、近 14 天或当前月度套餐周期。
+- **用量趋势**默认显示北京时间近 7 天，可切换今日、近 14 天或当前额度周期。
   点日期查看小时分布，再点小时查看分钟分布。图表可切换总量、输入、输出和有记录的
   图片、视频、字符、工具等指标。展开明细可看精确数值与缓存输入。当前时段可能延迟，
   缺失值显示为 —，部分时段的合计标为 ≥。Credits 和 Token 分别统计。
@@ -306,9 +306,9 @@ device flow      https://t.qianwenai.com/cli/device/{code,token}
 每个端点行可测速；自定义端点目前仅支持配置方式。
 
 用量页打开时才查询个人 Token Plan 历史。宿主按 v1.15.0 协议取数，每次最多查询
-14 天，跨段合并本期数据，首日从套餐生效分钟开始计算。下载 OSS 文件时不携带账号令牌。
+14 天，跨段合并本期数据，首日从额度周期开始的分钟计算。下载 OSS 文件时不携带账号令牌。
 
-基础估算用本期平均每 Credit 的 Token 数乘以剩余套餐 Credits，不含加油包。加上已用 Token 即为本期套餐总量估算。历史不完整或新周期尚无扣费时显示「—」。
+基础估算支持月度、周度和 5 小时额度。用本期平均每 Credit 的 Token 数乘以剩余 Credits，不含加油包。只有百分比时，用已上报的 Token 数乘以剩余比例，再除以已用比例。「估算详情」会说明推算的周期起点。历史有缺口时会标注粗估，无法估算时卡片会显示原因。
 
 本地校准默认关闭。在「估算详情」中开启后，DSH 宿主按模型和时段汇总已完成的千问回复用量。用量页打开时每 5 分钟查询千问账户历史，最多每小时记录一次。校准优先参考近期相似的扣费区间，不将本地计数加到账户总数。
 

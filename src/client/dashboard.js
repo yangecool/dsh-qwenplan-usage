@@ -36,13 +36,18 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 				E("div", { style: { width: value * 100 + "%", background: color } })));
 	}
 
-	function Balance({ label, value, tokens, used, t, children }) {
+	function Balance({ label, value, tokens, used, note, t, children }) {
 		return E(react.Fragment, null,
 			E("dl", { className: "qpu-budget" },
 				E("dt", null, label),
 				E("dd", { title: count(value) }, tokens ? amount(value, t) : count(value))),
 			E("div", { className: "qpu-spent" },
-				E("span", null, t("plan.used"), " ", used), children));
+				E("span", null, note ?? [t("plan.used"), " ", used]), children));
+	}
+
+	function budgetNote(tokens, history, t) {
+		if (!tokens.reason) return null;
+		return history.pending ? t("page.loading") : t("token." + tokens.reason);
 	}
 
 	function ForecastDialog({ t, tokens, usage, history, forecast, onToggle, onClose }) {
@@ -52,6 +57,8 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 		const enabled = !!forecast?.enabled;
 		const calibrated = enabled && tokens.samples > 0;
 		const ready = tokens.remaining != null;
+		const byRatio = ready && tokens.base == null;
+		const canCalibrate = tokens.start != null && !tokens.inferred && !tokens.partial && Number.isFinite(usage.spent);
 		const capacity = ready ? tokens.used + tokens.remaining : null;
 		react.useEffect(() => {
 			const dialog = ref.current;
@@ -93,13 +100,18 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 				calibrated && E("p", null, fill(t("token.change"), {
 					change: (change > 0 ? "+" : "") + change.toFixed(1) + "%", total: compact(capacity, t)
 				}))),
-			!ready && E("p", { role: "status" }, t(history.pending ? "page.loading" : "token.unavailable")),
+			!ready && E("p", { role: "status" }, budgetNote(tokens, history, t)),
+			tokens.inferred && E("p", null, fill(t("token.inferred"), { time: beijingTime(tokens.start).replace("T", " ") })),
+			ready && tokens.partial && E("p", null, t("token.partialHint")),
 			E("ol", { className: "qpu-steps" },
-				step(1, "average", ready ? fill(t("token.formula"), {
-					used: compact(tokens.used, t), spent: count(usage.spent ?? usage.used), rate: rate(tokens.base)
+				byRatio ? step(1, "byRatio", fill(t("token.ratioFormula"), {
+					used: compact(tokens.used, t), left: percent(1 - tokens.ratio),
+					ratio: percent(tokens.ratio), remaining: compact(tokens.remaining, t)
+				})) : step(1, "average", ready ? fill(t("token.formula"), {
+					used: compact(tokens.used, t), spent: count(tokens.spent), rate: rate(tokens.base)
 				}) : t("token.averageHint")),
-				step(2, "compare", t(calibrated ? "token.matched" : "token.compareHint")),
-				step(3, "weight", calibrated ? fill(t("token.dynamic"), {
+				canCalibrate && step(2, "compare", t(calibrated ? "token.matched" : "token.compareHint")),
+				canCalibrate && step(3, "weight", calibrated ? fill(t("token.dynamic"), {
 					samples: tokens.samples, rate: rate(tokens.perCredit), time: beijingTime(history.estimate.sampledAt).replace("T", " ")
 				}) : t("token.weightHint"))),
 			E("div", { className: "qpu-consent" },
@@ -110,7 +122,7 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 							onChange: toggle, "aria-describedby": "qpu-forecast-privacy" }),
 						E("span", { className: "qpu-switch-knob" }))),
 				E("p", { id: "qpu-forecast-privacy" }, t("token.privacy")),
-				E("p", { role: "status" }, t(saving ? "token.saving" : !forecast?.available ? "token.noStorage" :
+				E("p", { role: "status" }, t(saving ? "token.saving" : !canCalibrate ? "token.basicOnly" : !forecast?.available ? "token.noStorage" :
 					!enabled ? "token.off" : calibrated ? "token.on" : "token.waiting")),
 				failed && E("p", { role: "alert" }, t("token.saveFailed"))));
 	}
@@ -131,18 +143,22 @@ export function createDashboard({ react, Icon, getJson, fill, usageRatio, format
 		}));
 		const creditsUsed = [count(usage.used)];
 		if (usage.total != null) creditsUsed.push(count(usage.total));
+		const percentageOnly = usage.remaining == null && ratio != null;
 		return E("section", { className: "qpu-card qpu-plan-summary", "aria-label": t("section.plan") },
 			E("div", { className: "qpu-balances" },
 				E("section", { className: "qpu-credit-main", "aria-label": t("credit.title") },
 					E("svg", { viewBox: "0 0 300 190", preserveAspectRatio: "none", "aria-hidden": true }, ...wave),
-					E(Balance, { t, label: t("credit.balance"), value: usage.remaining, used: creditsUsed.join(" / ") })),
-				tokens && E("section", { className: "qpu-token-main", "aria-label": t("token.title"), "aria-busy": !!history.pending },
-					E(Balance, { t, label: t("token.balance"), value: tokens.remaining,
-						tokens: true, used: compact(tokens.used, t) },
+					E(Balance, { t, label: t("credit.balance"),
+						value: percentageOnly ? percent(1 - ratio) : usage.remaining,
+						used: percentageOnly ? percent(ratio) : creditsUsed.join(" / ") })),
+				E("section", { className: "qpu-token-main", "aria-label": t("token.title"), "aria-busy": !!history.pending },
+					E(Balance, { t, label: t(tokens.partial && tokens.remaining != null ? "token.partial" : "token.balance"),
+						value: tokens.remaining, note: budgetNote(tokens, history, t),
+						tokens: true, used: (tokens.partial ? "≥ " : "") + compact(tokens.used, t) },
 						E("button", { type: "button", className: "qpu-explain", "aria-haspopup": "dialog",
 							onClick: () => setExpanded(true) },
 							t("token.explain"), E(Icon, { name: "down", className: "qpu-icon-small" }))))),
-			expanded && tokens && E(ForecastDialog, { t, tokens, usage, history, forecast, onToggle, onClose: () => setExpanded(false) }),
+			expanded && E(ForecastDialog, { t, tokens, usage, history, forecast, onToggle, onClose: () => setExpanded(false) }),
 			E("div", { className: "qpu-pace" },
 				E("div", { className: "qpu-plan-meta" },
 					E("h2", null, t("brand.product"), usage.specCode && E("span", null, formatPlanLevel(usage.specCode)), renewal && E("small", null, renewal)),

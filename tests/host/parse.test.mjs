@@ -31,6 +31,8 @@ test("isoOf accepts epoch millis, epoch seconds, and ISO strings", () => {
 	const millis = Date.parse("2026-05-01T00:00:00.000Z");
 	assert.equal(isoOf(millis), "2026-05-01T00:00:00.000Z");
 	assert.equal(isoOf(millis / 1000), "2026-05-01T00:00:00.000Z");
+	assert.equal(isoOf(String(millis)), "2026-05-01T00:00:00.000Z");
+	assert.equal(isoOf(String(millis / 1000)), "2026-05-01T00:00:00.000Z");
 	assert.equal(isoOf("2026-05-01T00:00:00.000Z"), "2026-05-01T00:00:00.000Z");
 	assert.equal(isoOf(0), undefined);
 	assert.equal(isoOf("not a date"), undefined);
@@ -72,6 +74,15 @@ test("parseQuota resolves the subscription's specCode, then any tier", () => {
 	assert.deepEqual(parseQuota(business, "standard"), { monthly: 25_000, weekly: 6_000 });
 	assert.deepEqual(parseQuota(business, "unknown"), { monthly: 100, weekly: undefined });
 	assert.equal(parseQuota({ data: {} }, "standard"), undefined);
+});
+
+test("five-hour counters never borrow a monthly Credit limit", () => {
+	const usage = parseUsage({ data: { per5HourPercentage: .25 } });
+	const quota = parseQuota({ data: { pro: { monthly: 100000, five_hour: "400" } } }, "pro");
+	assert.equal(assembleUsage({ usage, quota }).remaining, 300);
+	const unknown = assembleUsage({ usage, quota: { monthly: 100000 } });
+	assert.equal(unknown.remaining, undefined);
+	assert.equal(unknown.ratio, .25);
 });
 
 test("parseAddons keeps valid packs and drops malformed rows", () => {

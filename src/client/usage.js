@@ -7,6 +7,7 @@
  */
 import { createIcon } from "./icons.js";
 import { beijingTime } from "./analytics.js";
+import { quotaStart } from "../../lib/shared/usage-metrics.js";
 import { createDashboard } from "./dashboard.js";
 import dashboardCss from "./dashboard.css";
 
@@ -78,12 +79,22 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"credit.balance": "剩余 Credits",
 		"credit.elapsed": "周期已过",
 		"token.title": "Token",
-		"token.balance": "剩余总 Token（估算）",
+		"token.balance": "本期剩余 Token（估算）",
 		"token.explain": "估算详情",
 		"token.heading": "剩余 Token 估算",
 		"token.close": "关闭",
 		"token.basic": "预计剩余 Token",
-		"token.capacity": "预计套餐总 Token",
+		"token.capacity": "预计本期总 Token",
+		"token.partial": "剩余 Token（粗估）",
+		"token.partialHint": "部分时段缺少记录，仅按已上报的 Token 粗估，结果可能偏低。",
+		"token.inferred": "按额度周期推算，从 {{time}}（北京时间）开始统计。",
+		"token.byRatio": "按已用额度比例估算",
+		"token.ratioFormula": "{{used}} Token × {{left}}（剩余）÷ {{ratio}}（已用）≈ {{remaining}} Token。",
+		"token.noWindow": "暂时无法确定额度周期",
+		"token.noHistory": "等待本期 Token 数据",
+		"token.noSpend": "本期尚无扣费记录",
+		"token.noQuota": "等待额度使用数据",
+		"token.basicOnly": "本地校准仅在月度账期、Token 记录和实际扣费齐全时生效。加油包不计入估算。",
 		"token.baseline": "基础估算",
 		"token.adjusted": "校准后剩余 Token",
 		"token.change": "较基础估算 {{change}} · 预计套餐总量 {{total}} Token",
@@ -104,7 +115,7 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"token.saving": "正在保存…",
 		"token.noStorage": "本机存储不可用，暂时只能按本期平均值估算。",
 		"token.saveFailed": "无法确认设置已保存。请刷新后重试。",
-		"token.unavailable": "需要同一周期的完整 Token 记录和已用 Credits 才能估算。",
+		"token.unavailable": "当前数据不足以估算",
 		"history.locale": "zh",
 		"history.title": "用量趋势",
 		"history.choose": "选择图表指标",
@@ -148,7 +159,7 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"history.tool_count": "工具调用",
 		"history.reasoning_tokens": "推理 Token",
 		"history.cache_creation_input_tokens": "缓存写入",
-		"about.text": "Token 按北京时间统计，当前时段的数据可能延迟。本期从套餐生效的分钟开始统计。Credits 按套餐额度计算。",
+		"about.text": "Token 按北京时间统计，当前时段的数据可能延迟。本期按额度周期统计，起点精确到分钟。Credits 按套餐额度计算。",
 		"boosters.empty": "没有有效的加油包。",
 		"boosters.one": "{{name}}：剩余 {{left}} / {{total}}，{{time}}到期",
 		"boosters.plain": "剩余 {{left}} / {{total}}{{expiry}}",
@@ -231,6 +242,16 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"token.close": "Close",
 		"token.basic": "Estimated tokens left",
 		"token.capacity": "Estimated cycle total",
+		"token.partial": "Rough estimate of tokens left",
+		"token.partialHint": "Some intervals are missing. This estimate uses reported tokens only and may be low.",
+		"token.inferred": "Estimated quota window starting {{time}} (UTC+8).",
+		"token.byRatio": "Use the share of quota spent",
+		"token.ratioFormula": "{{used}} tokens × {{left}} remaining ÷ {{ratio}} used ≈ {{remaining}} tokens.",
+		"token.noWindow": "Quota period unknown",
+		"token.noHistory": "Waiting for this period’s tokens",
+		"token.noSpend": "No Credits spent yet",
+		"token.noQuota": "Waiting for quota usage",
+		"token.basicOnly": "Local calibration needs a confirmed monthly period, complete token history and actual debits. Boosters are excluded.",
 		"token.baseline": "Basic estimate",
 		"token.adjusted": "Adjusted tokens left",
 		"token.change": "{{change}} vs. basic estimate · {{total}} tokens for the cycle",
@@ -251,7 +272,7 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"token.saving": "Saving…",
 		"token.noStorage": "Storage unavailable. Using the cycle average.",
 		"token.saveFailed": "Could not confirm the change. Refresh and try again.",
-		"token.unavailable": "Estimates need complete token history and Credits spent in the same billing period.",
+		"token.unavailable": "Insufficient data for an estimate",
 		"history.locale": "en",
 		"history.title": "Usage trends",
 		"history.choose": "Chart metric",
@@ -295,7 +316,7 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"history.tool_count": "Tool calls",
 		"history.reasoning_tokens": "Reasoning tokens",
 		"history.cache_creation_input_tokens": "Cache writes",
-		"about.text": "Usage uses UTC+8 and may lag. Plan tokens start at the activation minute. Credits come from the plan quota.",
+		"about.text": "Usage uses UTC+8 and may lag. The current period starts at the first minute of the quota window. Credits come from the plan quota.",
 		"boosters.empty": "No valid booster packs.",
 		"boosters.one": "{{name}}: {{left}} / {{total}} left, expires {{time}}",
 		"boosters.plain": "{{left}} / {{total}} left{{expiry}}",
@@ -1692,7 +1713,8 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 					E("p", { className: "qpu-state-copy" }, t("page.noSubscription"))));
 			} else if (usage) {
 				const date = beijingTime(usage.fetchedAt ?? Date.now()).slice(0, 10);
-				children.push(E(Dashboard, { key: [account, usage.periodStart, date].join("|"), t, refreshId, usage, forecast: snap.forecast, onToggle: toggleForecast }));
+				const start = quotaStart(usage, usage.fetchedAt);
+				children.push(E(Dashboard, { key: [account, usage.cycle, start, date].join("|"), t, refreshId, usage, forecast: snap.forecast, onToggle: toggleForecast }));
 				if (Array.isArray(usage.addons) && usage.addons.length > 0) {
 					children.push(E(BoostersCard, { key: "boosters", addons: usage.addons, t }));
 				}

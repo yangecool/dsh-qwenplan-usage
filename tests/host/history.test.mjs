@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { HISTORY_API, historyRange, historySeries, loadHistory, parseHistory } from "../../lib/host/history.js";
 import { createSession } from "../../lib/host/session.js";
 import { createUsageClient } from "../../lib/host/api.js";
+import { tokenBudget } from "../../src/client/analytics.js";
+import { quotaStart } from "../../lib/shared/usage-metrics.js";
 import { memoryCredentials } from "../../scripts/test-upstream.mjs";
 
 const DAY = 86400000;
@@ -134,6 +136,60 @@ test("a monthly plan is split without overlap, first day uses the activation min
 	});
 	assert.equal(fallback.rows.length, 14);
 	assert.equal(fallback.cycle, undefined);
+});
+
+test("quota periods tolerate clock skew and follow resets or monthly anniversaries in UTC+8", () => {
+	const iso = value => value + "T00:00:00+08:00";
+	const date = value => Date.parse(iso(value));
+	const monthly = { cycle: "monthly", resetAt: iso("2026-03-31") };
+	assert.equal(quotaStart(monthly, now), date("2026-02-28"));
+	assert.equal(quotaStart({ ...monthly, resetAt: iso("2028-03-31") }, date("2028-03-01")), date("2028-02-29"));
+	assert.equal(quotaStart({ ...plan, resetAt: "2026-03-03T00:00:35+08:00" }, now), Date.parse(plan.periodStart));
+	assert.equal(quotaStart({ ...monthly, periodStart: iso("2026-03-01") }, now), date("2026-03-01"));
+	assert.equal(quotaStart({ ...monthly, periodStart: iso("2025-12-31"), periodEnd: iso("2026-12-31") }, now), date("2026-02-28"));
+	assert.equal(quotaStart({ ...plan, periodEnd: iso("2027-01-31") }, now), Date.parse("2026-02-28T09:05:41+08:00"));
+	assert.equal(quotaStart({ cycle: "monthly", periodEnd: iso("2026-03-31") }, now), date("2026-02-28"));
+	assert.equal(quotaStart({ cycle: "monthly", resetAt: iso("2026-03-01") }, now), null);
+	assert.equal(quotaStart({ cycle: "weekly", resetAt: iso("2026-03-18") }, now), null);
+	assert.equal(quotaStart({ cycle: "fiveHour", periodStart: iso("2026-03-02"), periodEnd: iso("2026-04-02") }, now), today);
+	assert.equal(quotaStart({ cycle: "fiveHour", periodStart: iso("2026-03-01") }, now), null);
+	assert.equal(quotaStart({ cycle: "monthly" }, now), null);
+});
+
+test("weekly and five-hour estimates only include tokens since the corresponding reset boundary", async () => {
+	const fetchRange = async range => {
+		const rows = [];
+		for (let at = range.startTime; at < range.endTime && at <= now; at += range.step * 1000) {
+			rows.push({ at, total: range.step === 60 ? 1 : at === today ? 245 : 1440 });
+		}
+		return { rows, step: range.step, fetchedAt: now };
+	};
+	for (const [cycle, resetAt, start, total] of [
+		["weekly", "2026-03-08T00:00:00+08:00", today - DAY, 1440 + 245],
+		["fiveHour", "2026-03-02T04:30:00+08:00", today - 30 * 60000, 30 + 245]
+	]) {
+		const usage = { ...plan, cycle, resetAt, fetchedAt: now, spent: 5, total: 20 };
+		const history = await loadHistory({}, now, usage, fetchRange);
+		assert.equal(history.rows.length, 14);
+		assert.equal(history.cycleStart, start);
+		assert.equal(history.cycle.length, 2);
+		const estimate = tokenBudget(usage, history);
+		assert.equal(estimate.used, total);
+		assert.equal(estimate.remaining, total * 3);
+		assert.equal(estimate.inferred, true);
+		assert.equal(tokenBudget({ ...usage, resetAt: new Date(Date.parse(resetAt) + 60000).toISOString() }, history).remaining, null);
+	}
+});
+
+test("an incomplete opening hour preserves reported minutes without filling history gaps", async () => {
+	const usage = { cycle: "fiveHour", resetAt: "2026-03-02T09:00:00+08:00", ratio: .5, fetchedAt: now };
+	const history = await loadHistory({}, now, usage, async range => ({
+		rows: range.step === 60 ? [{ total: 8 }, { total: null }, { total: 4 }] : [{ at: today, total: 9999 }],
+		step: range.step, fetchedAt: now
+	}));
+	assert.equal(history.cycle[0].total, null);
+	assert.equal(tokenBudget(usage, history).partial, true);
+	assert.equal(tokenBudget(usage, history).remaining, 12);
 });
 
 test("history after a hot reload shares the pending quota lookup with status", async () => {
