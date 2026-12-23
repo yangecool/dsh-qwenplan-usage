@@ -3,7 +3,7 @@
 All notable changes to this plugin are documented here. Version numbers follow
 [SemVer](https://semver.org/).
 
-## Unreleased
+## [0.4.1] - 2026-12-23
 
 ### Fixed
 
