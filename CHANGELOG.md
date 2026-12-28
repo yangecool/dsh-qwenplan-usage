@@ -3,6 +3,10 @@
 All notable changes to this plugin are documented here. Version numbers follow
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+- Support DSH 0.4.0-rc.1 while preserving the DSH 0.3.0 compatibility range.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed

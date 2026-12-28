@@ -11,8 +11,8 @@ authorization, a composer credit ring, the `qwenai-cloud-cn` LLM route with
 model selection and endpoint choice, per-model Auto review checks, and
 subscription web search.
 
-The bundled provider requires DSH 0.3.0 RC (`>=0.3.0-rc.1 <0.3.1-0`). Users
-still on DSH 0.2 should keep the previous usage-only release.
+The bundled provider supports DSH 0.3.0 starting at rc.1 and DSH 0.4.0
+starting at rc.1. Users still on DSH 0.2 should keep the previous usage-only release.
 
 ### Install
 
@@ -228,8 +228,7 @@ DeepSeek Harness（DSH）插件，合并千问 Token Plan 额度与千问 AI 云
 Token Plan 供应商：侧边栏用量面板与设备码授权、输入框额度环、`qwenai-cloud-cn`
 模型路由及模型/端点选择、逐模型 Auto review 检测，以及订阅联网搜索。
 
-合并版供应商面向 DSH 0.3.0 RC（`>=0.3.0-rc.1 <0.3.1-0`）；仍使用 DSH 0.2 的
-配置请暂留旧的纯额度版本。
+合并版供应商支持 DSH 0.3.0 和 0.4.0（均从 rc.1 起）。仍使用 DSH 0.2 的用户请暂留旧的纯额度版本。
 
 ### 安装
 
