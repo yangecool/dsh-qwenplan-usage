@@ -7,7 +7,7 @@
  * brand rules, discovery markers, Auto review checks, and the save that
  * writes `visibleModels`, `modelNames`, and per-model limits.
  */
-import { createIcon } from './icons.js';
+import { compactPlanMask, createIcon } from './icons.js';
 import QwenModelNames from '../../lib/shared/qwen-model-names.js';
 import { TOKEN_PLAN_ENDPOINTS } from '../../lib/host/llm/endpoints.js';
 
@@ -307,21 +307,34 @@ const DICT = {
   },
 };
 
-/**
- * Accent tint for the composer model selector when a QwenPlan model is active.
- * Derived from the Plan palette at low mix ratios so the chip fits the neutral
- * surfaces; the badge keeps its own readable pill on the tinted background.
- */
+// DSH 0.4 wraps the model slot and the compact glyph. Anchor the capsule
+// on the right slot and the selected provider, independent of those wrappers.
+const RIGHT_SLOT = '[data-slot="conversation.input.right"]';
+const MODEL_SLOT = '[data-slot="conversation.input.model"]';
+const PROVIDER_LABEL = `[data-provider-id="${ROUTE}"]`;
+const MODEL_BUTTON = `${MODEL_SLOT} button[aria-haspopup="menu"]`;
+const ACTIVE_MODEL = `:has(${MODEL_BUTTON} ${PROVIDER_LABEL})`;
+const CAPSULE = `[data-composer-card] div:has(> ${RIGHT_SLOT})${ACTIVE_MODEL}`;
+const TRAILING = `[data-composer-card] div:has(> div:not([hidden]) > ${RIGHT_SLOT})${ACTIVE_MODEL}`;
+const TRIGGER = `${CAPSULE} ${MODEL_BUTTON}`;
+// DSH 0.3 puts the Models SVG directly in the button. In 0.4 a span
+// wraps it, or holds the team slot, which must keep its own indicator.
+const MODELS_TRIGGER = `${TRIGGER}:has(> svg:first-child, > span:first-child > svg)`;
+const MODEL_NAME = `${TRIGGER} > span:has(> ${PROVIDER_LABEL})`;
+// The effort is plain text. Leave the optional team icon and busy indicator alone.
+const EFFORT = `${MODEL_NAME} ~ span:not(:has(*)):not([aria-hidden])`;
+
 const SELECTOR_CSS = `
 /* QwenPlan capsule: usage ring + version tag + model + effort share one
    Plan palette surface. Hover changes only outline/text/chevron colors. */
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) {
+${CAPSULE} {
   --qwen-plan-capsule-bg: #eeeeff;
   --qwen-plan-capsule-border: #d5d5ff;
   --qwen-plan-capsule-border-hover: #9b9eef;
   --qwen-plan-capsule-border-active: #8e8bda;
   --qwen-plan-badge-bg: #ffffff;
   --qwen-plan-badge-fg: #4843d3;
+  --qwen-plan-mark: #5946d2;
   --qwen-plan-text: #393e58;
   --qwen-plan-text-hover: #191c32;
   --qwen-plan-muted: #697089;
@@ -335,20 +348,21 @@ const SELECTOR_CSS = `
   padding: 0 10px 0 6px;
   gap: 3px;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--qwen-plan-capsule-bg);
   box-shadow: inset 0 0 0 1px var(--qwen-plan-capsule-border);
   transition: box-shadow 150ms ease-out;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]):hover {
+${CAPSULE}:hover {
   --qwen-plan-capsule-border: var(--qwen-plan-capsule-border-hover);
   --qwen-plan-text: var(--qwen-plan-text-hover);
   --qwen-plan-muted: var(--qwen-plan-muted-hover);
   --qwen-plan-chevron: var(--qwen-plan-chevron-hover);
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]):has(> [data-slot="conversation.input.model"] button[aria-haspopup="menu"]:active:not(:disabled)) {
+${CAPSULE}:has(${MODEL_BUTTON}:active:not(:disabled)) {
   --qwen-plan-capsule-border: var(--qwen-plan-capsule-border-active);
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"] {
+${TRIGGER} {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -367,22 +381,32 @@ const SELECTOR_CSS = `
   white-space: nowrap;
   transition: color 150ms ease-out;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"]:hover:not(:disabled),
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"]:active:not(:disabled),
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"][aria-expanded="true"] {
+${TRIGGER}:hover:not(:disabled),
+${TRIGGER}:active:not(:disabled),
+${TRIGGER}[aria-expanded="true"] {
   background: transparent;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"] > span:first-of-type {
-  /* The trailing group may wrap as a unit. Keep the label until the
-     Qwen capsule itself has too little room, not merely because the
-     leading tools cannot fit beside it. */
-  display: var(--qwen-plan-name-display, block);
+/* Follow DSH's measured compact state. Keep the title, accessible name,
+   keyboard handling and menu anchor on the original model button. */
+${MODELS_TRIGGER} > :first-child {
+  display: none;
+}
+${MODELS_TRIGGER}::before {
+  content: "";
+  display: var(--dsh-composer-model-icon-display, none);
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--qwen-plan-mark);
+  mask: url("${compactPlanMask}") center / contain no-repeat;
+}
+${MODEL_NAME} {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.2;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"] > span:first-of-type > [data-provider-id="qwenai-cloud-cn"] {
+${MODEL_NAME} > ${PROVIDER_LABEL} {
   display: inline-flex;
   align-items: center;
   min-width: 0;
@@ -396,7 +420,7 @@ const SELECTOR_CSS = `
   text-overflow: ellipsis;
   transition: color 150ms ease-out;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) [data-provider-id="qwenai-cloud-cn"] > span {
+${CAPSULE} ${PROVIDER_LABEL} span:has(> [data-tone]) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -404,12 +428,12 @@ const SELECTOR_CSS = `
   max-width: 100%;
   overflow: hidden;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) [data-provider-id="qwenai-cloud-cn"] span:not([data-tone]) {
+${CAPSULE} ${PROVIDER_LABEL} span:not([data-tone], [data-slot]) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) [data-provider-id="qwenai-cloud-cn"] [data-tone] {
+${CAPSULE} ${PROVIDER_LABEL} [data-tone] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -426,8 +450,8 @@ const SELECTOR_CSS = `
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"] > span + span {
-  /* Keep the native compact visibility and make effort shrink before name. */
+${EFFORT} {
+  /* Let DSH collapse both text elements together. */
   flex-shrink: 1000;
   margin-left: 0;
   color: var(--qwen-plan-muted);
@@ -439,16 +463,17 @@ const SELECTOR_CSS = `
   text-overflow: ellipsis;
   transition: color 150ms ease-out;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"] > svg:last-child {
+${TRIGGER} > svg:last-child {
   color: var(--qwen-plan-chevron);
 }
-body[data-ds-dark-theme] [data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) {
+body[data-ds-dark-theme] ${CAPSULE} {
   --qwen-plan-capsule-bg: #2b2c56;
   --qwen-plan-capsule-border: #464778;
   --qwen-plan-capsule-border-hover: #8e8bda;
   --qwen-plan-capsule-border-active: #a8a3ff;
   --qwen-plan-badge-bg: #42437e;
   --qwen-plan-badge-fg: #bbb7ff;
+  --qwen-plan-mark: #bdb5ff;
   --qwen-plan-text: #d0d2e6;
   --qwen-plan-text-hover: #f1f2ff;
   --qwen-plan-muted: #a6abc4;
@@ -459,54 +484,43 @@ body[data-ds-dark-theme] [data-composer-card] div:has(> [data-slot="conversation
 `;
 
 const RESPONSIVE_CSS = `
-/* Bound Qwen's trailing group to the actual flex row. The native send/stop
-   remains its own flex item, so only the capsule's model seat shrinks. */
-[data-composer-card] div:has(> div > [data-slot="conversation.input.right"]):has(> div > [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) {
+${TRAILING} {
   max-inline-size: 100%;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) {
-  flex: 0 1 auto;
-}
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] > :has(button[aria-haspopup="menu"]) {
+${CAPSULE}, ${CAPSULE} ${MODEL_SLOT} > :has(button[aria-haspopup="menu"]) {
   flex: 0 1 auto;
   min-inline-size: 0;
 }
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.right"] .qpu-ring-root {
+${CAPSULE} > ${RIGHT_SLOT} .qpu-ring-root {
   flex: none;
 }
-/* DSH's compact Models glyph (triggerIcon) replaces the text in compact rows;
-   the Qwen capsule keeps its model name instead, so never show the glyph. */
-[data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"] > svg:first-child {
-  display: none;
-}
-/* This is measured against the actual inline size of DSH's composer row,
-   including the effects of split panes and browser zoom. */
-@container (max-width: 23rem) {
-  [data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"] > span + span {
-    display: none;
-  }
+${CAPSULE} .qpu-ring-track {
+  stroke: var(--qwen-plan-capsule-border);
 }
 @container (max-width: 13rem) {
-  [data-composer-card] div:has(> div > [data-slot="conversation.input.right"]):has(> div > [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) {
+  ${TRAILING} {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
-  [data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) {
-    --qwen-plan-name-display: none;
-  }
 }
 @media (max-width: 560px), (pointer: coarse) {
-  [data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) {
-    height: auto;
-    min-height: 44px;
-    padding-inline: 3px 6px;
+  ${CAPSULE} {
+    /* Align the visible pill with the 32px send button, with 44px tap targets. */
+    height: 32px;
+    margin-block: 6px;
+    padding-inline: 0 4px;
+    gap: 0;
   }
-  [data-composer-card] div:has(> [data-slot="conversation.input.right"]):has(> [data-slot="conversation.input.model"] [data-provider-id="qwenai-cloud-cn"]) > [data-slot="conversation.input.model"] button[aria-haspopup="menu"] {
+  ${CAPSULE} .qpu-ring-button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  ${TRIGGER} {
     min-height: 44px;
     min-width: 44px;
     justify-content: center;
   }
-  [data-composer-card] [data-provider-id="qwenai-cloud-cn"] [data-tone] {
+  ${CAPSULE} ${PROVIDER_LABEL} [data-tone] {
     width: auto;
     padding-inline: 4px;
   }

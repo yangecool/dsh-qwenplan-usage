@@ -3,6 +3,18 @@
  * Shapes follow the 24px monochrome set used by the plugin design.
  */
 
+// Qwen wordmark proportions, with the glint offset above the flat-cut tail
+// so the two shapes stay separate at the 16px size of DSH's model glyph.
+export const compactPlanMask = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <path fill-rule="evenodd" d="
+    M16.4 .4C25.4 .4 31.3 6.9 31.3 15.4C31.3 24.3 24.7 31 15.7 31C6.9 31 .7 24.9 .7 15.9C.7 7.2 7.5 .4 16.4 .4Z
+    M16.4 4.55C10.05 4.55 5.15 9.4 5.15 15.9S9.5 26.9 15.7 26.9C22.3 26.9 26.85 22.1 26.85 15.4C26.85 9.1 22.6 4.55 16.4 4.55Z"/>
+  <path d="M14.25 20.3H19.15L29.75 31.6H24.75Z"/>
+  <path d="M15.2 8.9Q15.5 7.8 15.9 8.9C16.8 11.9 17.5 12.6 21 13.55Q22.1 13.9 21 14.25
+    C17.5 15.2 16.8 15.9 15.9 18.9Q15.55 20 15.2 18.9C14.3 15.9 13.6 15.2 10.1 14.25
+    Q9 13.9 10.1 13.55C13.6 12.6 14.3 11.9 15.2 8.9Z"/>
+</svg>`);
+
 const ICONS = {
   pie: [
     ['path', { d: 'M20.9 13A9 9 0 1 1 11 3.1V13z' }],

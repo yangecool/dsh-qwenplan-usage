@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { compactPlanMask } from '../../src/client/icons.js';
 
 function loadClient() {
   const code = fs.readFileSync(new URL('../../lib/client.js', import.meta.url), 'utf8');
@@ -33,8 +34,8 @@ function loadClient() {
     : { createPortal() {} })), styles };
 }
 
-test('client activation registers the provider-card key card and page styles', () => {
-  const { module: client } = loadClient();
+test('client activation registers the provider key card and compact Qwen model icon', () => {
+  const { module: client, styles } = loadClient();
   const slots = [];
   const ctx = {
     effect: (fn) => fn(),
@@ -58,4 +59,12 @@ test('client activation registers the provider-card key card and page styles', (
   assert.equal(card?.[0]?.key, 'qwenplan-usage');
   assert.equal(card?.[1]?.name, 'ProviderKeyCard');
   assert.equal(slots.filter(([spec]) => spec.name === 'settings.models.provider-card').length, 1);
+
+  // Installed profiles execute the committed bundle. Check that its icon
+  // follows DSH's compact state and only targets the active Qwen provider.
+  const css = styles.find(tag => tag.id === 'dsh-qwenplan-usage-selector-accent')?.textContent;
+  const iconRule = css?.split('}').find(rule => rule.includes(compactPlanMask));
+  assert.ok(iconRule);
+  assert.match(iconRule, /\[data-provider-id="qwenai-cloud-cn"\]/);
+  assert.match(iconRule, /display:\s*var\(--dsh-composer-model-icon-display,\s*none\)/);
 });

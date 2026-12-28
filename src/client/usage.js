@@ -167,11 +167,11 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"soon": "{{n}} 分钟后",
 		"hours": "{{n}} 小时后",
 		"days": "{{n}} 天后",
-		"now": "即将重置",
+		"now": "即将",
 		"unknown": "未知",
 		"icon.title": "千问 Token Plan 用量",
 		"ring.aria": "查看千问 Token Plan 剩余额度",
-		"ring.tooltip": "{{plan}} 剩余 {{percent}}% · {{reset}}后重置",
+		"ring.tooltip": "{{plan}} 剩余 {{percent}}% · {{reset}}重置",
 		"ring.tooltipExpire": "{{plan}} 剩余 {{percent}}% · {{reset}}到期",
 		"ring.tooltipNoReset": "{{plan}} 剩余 {{percent}}%",
 		"ring.unavailable": "暂时无法读取千问额度",
@@ -324,12 +324,12 @@ export function createUsageModule({ react, reactDom, attachProviderUi, ProviderS
 		"soon": "in {{n}}m",
 		"hours": "in {{n}}h",
 		"days": "in {{n}}d",
-		"now": "resetting now",
+		"now": "now",
 		"unknown": "unknown",
 		"icon.title": "Qwen Token Plan usage",
 		"ring.aria": "Show remaining Qwen Token Plan credit",
-		"ring.tooltip": "{{plan}}: {{percent}}% left · resets in {{reset}}",
-		"ring.tooltipExpire": "{{plan}}: {{percent}}% left · expires in {{reset}}",
+		"ring.tooltip": "{{plan}}: {{percent}}% left · resets {{reset}}",
+		"ring.tooltipExpire": "{{plan}}: {{percent}}% left · expires {{reset}}",
 		"ring.tooltipNoReset": "{{plan}}: {{percent}}% left",
 		"ring.unavailable": "Qwen credit is temporarily unavailable",
 		"ring.login": "Qwen Token Plan is not connected. Click to open.",
@@ -590,7 +590,7 @@ li:has(.qpu-key-card) > [class$="_editor"] > [class*="advancedHint"]{display:non
 .qpu-ring{display:block;width:34px;height:18px}
 .qpu-ring-track{fill:none;stroke:#e8e9f8;stroke-width:1.4}
 .qpu-ring-arc{fill:none;stroke:#6660ee;stroke-width:1.4;stroke-linecap:round;transition:stroke-dasharray .4s ease}
-.qpu-ring.is-warning .qpu-ring-arc{stroke:var(--dsw-alias-state-warning-primary)}
+.qpu-ring.is-warning .qpu-ring-arc{stroke:var(--dsw-alias-state-warn-primary, #d97706)}
 .qpu-ring.is-critical .qpu-ring-arc{stroke:var(--dsw-alias-state-error-primary)}
 .qpu-ring.is-idle .qpu-ring-arc{stroke:var(--dsw-alias-label-secondary)}
 .qpu-ring-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:18px;flex:none}
@@ -993,7 +993,7 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 	function tone(percent) {
 		if (typeof percent !== "number") return "var(--dsw-alias-label-secondary)";
 		if (percent >= 90) return "var(--dsw-alias-state-error-primary)";
-		if (percent >= 70) return "var(--dsw-alias-state-warning-primary)";
+		if (percent >= 70) return "var(--dsw-alias-state-warn-primary, #d97706)";
 		return "var(--dsw-alias-state-success-primary)";
 	}
 
@@ -1314,7 +1314,7 @@ body[data-ds-dark-theme] .qpu-delete-brand{color:#ffa3a8}
 						fill(t("boosters.plain"), {
 							left: packLeft === undefined ? "?" : packLeft,
 							total: formatCount(pack.total) === undefined ? "?" : formatCount(pack.total),
-							expiry: expiry ? " · " + expiry : ""
+							expiry: expiry ? " · " + fill(t("boosters.expiry"), { time: expiry }) : ""
 						}));
 				}))
 				: null,

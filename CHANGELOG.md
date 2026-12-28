@@ -3,6 +3,16 @@
 All notable changes to this plugin are documented here. Version numbers follow
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Restore the Qwen Plan model selector capsule on DSH 0.4. When space is
+  tight, the selector uses a compact Q icon and keeps the quota and model
+  buttons as separate touch targets.
+- Restore the low-credit warning color and remove repeated words from
+  quota reset and expiry times.
+
 ## [0.4.2] - 2026-12-28
 
 - Support DSH 0.4.0-rc.1 while preserving the DSH 0.3.0 compatibility range.
